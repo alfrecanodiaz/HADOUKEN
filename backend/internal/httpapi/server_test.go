@@ -6,6 +6,9 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
+
+	"agente-hadoken/backend/internal/storage"
 )
 
 func TestSPAHandlerServesIndexForAppRoutes(t *testing.T) {
@@ -84,5 +87,30 @@ func TestThinPointsKeepsEnds(t *testing.T) {
 	}
 	if short := thinPoints(points[:5], 400); len(short) != 5 {
 		t.Fatalf("una serie corta no se toca: %d", len(short))
+	}
+}
+
+func TestThinByTimeRepartePorTiempo(t *testing.T) {
+	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	points := []storage.PricePoint{}
+	for d := 365; d > 90; d-- { // diarios
+		points = append(points, storage.PricePoint{At: now.AddDate(0, 0, -d), Price: 1})
+	}
+	for m := 24 * 60; m >= 0; m-- { // minutos del último día
+		points = append(points, storage.PricePoint{At: now.Add(-time.Duration(m) * time.Minute), Price: 2})
+	}
+	got := thinByTime(points, 400)
+	if len(got) > 401 || !got[0].At.Equal(points[0].At) || !got[len(got)-1].At.Equal(now) {
+		t.Fatalf("thinByTime: %d puntos, de %v a %v", len(got), got[0].At, got[len(got)-1].At)
+	}
+	lastDay := 0
+	for _, point := range got {
+		if point.Price == 2 {
+			lastDay++
+		}
+	}
+	// El último día es 1/365 del período: le tocan unos pocos puntos, no cientos.
+	if lastDay > 5 {
+		t.Fatalf("el último día ocupa %d puntos de %d", lastDay, len(got))
 	}
 }

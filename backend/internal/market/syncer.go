@@ -31,6 +31,8 @@ type Status struct {
 	// WorkerRole es "leader" si esta instancia sincroniza o "standby" si otra
 	// tiene el lock de los workers (solo pasa con Postgres y varias instancias).
 	WorkerRole string `json:"worker_role"`
+	// History es la carga del historial largo (fase 5).
+	History HistoryStatus `json:"history"`
 }
 
 // workerLockName identifica el advisory lock de los workers en Postgres.
@@ -62,8 +64,12 @@ type Syncer struct {
 	dolarPy     *DolarPyClient
 	volpe       *VolpeClient
 	criptoYa    *CriptoYaClient
-	mu          sync.RWMutex
-	status      Status
+	chart       *CoinGeckoChartClient
+	klines      *BinanceKlinesClient
+	// coinGeckoPausedUntil frena la carga del historial tras un HTTP 429.
+	coinGeckoPausedUntil time.Time
+	mu                   sync.RWMutex
+	status               Status
 }
 
 func NewSyncer(store *storage.Store, cfg config.Config) *Syncer {
@@ -71,11 +77,14 @@ func NewSyncer(store *storage.Store, cfg config.Config) *Syncer {
 	if cfg.CoinGeckoAPIKey == "" {
 		baseURL = "https://api.coingecko.com/api/v3"
 	}
+	chart := NewCoinGeckoChartClient(cfg.CoinGeckoAPIBase, cfg.CoinGeckoAPIKey, cfg.CoinGeckoDemoAPIKey)
 	return &Syncer{
+		chart:       chart,
+		klines:      NewBinanceKlinesClient(cfg.BinanceAPIBase),
 		store:       store,
 		cfg:         cfg,
 		coinGecko:   NewCoinGeckoClient(baseURL, cfg.CoinGeckoAPIKey),
-		binance:     NewBinanceClient("https://api.binance.com"),
+		binance:     NewBinanceClient(cfg.BinanceAPIBase),
 		frankfurter: NewFrankfurterClient(cfg.FrankfurterAPIBase),
 		fearGreed:   NewFearGreedClient(cfg.FearGreedAPIBase),
 		bcp:         NewBCPClient(cfg.FrankfurterV2Base),
@@ -88,6 +97,7 @@ func NewSyncer(store *storage.Store, cfg config.Config) *Syncer {
 			ExchangeSources:     map[string]SourceStatus{},
 			ExchangeMinutes:     int(cfg.ExchangeRefresh.Minutes()),
 			WorkerRole:          "standby",
+			History:             HistoryStatus{Plan: chart.Plan()},
 		},
 	}
 }
@@ -185,11 +195,17 @@ func (s *Syncer) runWorkers(ctx context.Context, wg *sync.WaitGroup) {
 	marketTicker := time.NewTicker(s.cfg.MarketRefresh)
 	fxTicker := time.NewTicker(24 * time.Hour)
 	cleanupTicker := time.NewTicker(24 * time.Hour)
+	compactTicker := time.NewTicker(time.Hour)
 	indicatorTicker := time.NewTicker(time.Hour)
 	// El BCP publica una vez por día hábil; se consulta cada 6 h para tomarlo temprano.
 	bcpTicker := time.NewTicker(6 * time.Hour)
 	exchangeTicker := time.NewTicker(s.cfg.ExchangeRefresh)
-	wg.Add(2)
+	wg.Add(3)
+	go func() {
+		defer wg.Done()
+		// Historial largo en su propia goroutine, con pausas entre llamadas.
+		s.runBackfill(ctx)
+	}()
 	go func() {
 		defer wg.Done()
 		// Guaraní en su propia goroutine: no espera a CoinGecko ni lo demora.
@@ -214,12 +230,14 @@ func (s *Syncer) runWorkers(ctx context.Context, wg *sync.WaitGroup) {
 		defer marketTicker.Stop()
 		defer fxTicker.Stop()
 		defer cleanupTicker.Stop()
+		defer compactTicker.Stop()
 		// La primera sincronización corre en segundo plano para que el servidor
 		// HTTP (y el health check) respondan de inmediato al arrancar.
 		s.syncFX(ctx)
 		s.syncFearGreed(ctx)
 		s.syncMarkets(ctx)
 		s.cleanup(ctx)
+		s.compact(ctx, true)
 		for {
 			select {
 			case <-ctx.Done():
@@ -232,14 +250,32 @@ func (s *Syncer) runWorkers(ctx context.Context, wg *sync.WaitGroup) {
 				s.syncFearGreed(ctx)
 			case <-cleanupTicker.C:
 				s.cleanup(ctx)
+			case <-compactTicker.C:
+				s.compact(ctx, false)
 			}
 		}
 	}()
 }
 
+// compact deja el historial escalonado: minuto 24 h, hora 90 días, día después.
+func (s *Syncer) compact(ctx context.Context, full bool) {
+	removed, err := s.store.CompactHistory(ctx, time.Now(), full)
+	if err != nil {
+		if ctx.Err() == nil {
+			s.event(ctx, "error", "history_compact_failed", "No se pudo compactar el historial de precios")
+		}
+		return
+	}
+	if removed > 0 {
+		slog.Info("historial compactado", "puntos_borrados", removed, "completo", full)
+	}
+}
+
 func (s *Syncer) cleanup(ctx context.Context) {
-	if err := s.store.CleanupHistory(ctx, time.Now().Add(-s.cfg.HistoryRetention)); err != nil {
-		s.event(ctx, "error", "history_cleanup_failed", "No se pudo limpiar el historial local")
+	if s.cfg.HistoryRetention > 0 {
+		if err := s.store.CleanupHistory(ctx, time.Now().Add(-s.cfg.HistoryRetention)); err != nil {
+			s.event(ctx, "error", "history_cleanup_failed", "No se pudo limpiar el historial local")
+		}
 	}
 	if err := s.store.CleanupExchangeQuotes(ctx, time.Now().AddDate(-1, 0, 0)); err != nil {
 		s.event(ctx, "error", "exchange_cleanup_failed", "No se pudo limpiar el historial de casas de cambio")

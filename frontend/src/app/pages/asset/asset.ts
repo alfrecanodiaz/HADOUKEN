@@ -11,6 +11,7 @@ import { Trend } from '../../ui/trend';
 import {
   changePercent,
   formatCompact,
+  formatChartDay,
   formatCount,
   formatGuarani,
   formatMoment,
@@ -21,10 +22,13 @@ import {
   linePath,
   trendClass,
 } from '../../format';
-import { Asset, HistoryPoint } from '../../models';
+import { Asset, BackfillState, HistoryPoint } from '../../models';
 
-/** Períodos del gráfico. El historial propio guarda 14 días (HISTORY_RETENTION_DAYS). */
-export type ChartRange = 24 | 168 | 336;
+/**
+ * Períodos del gráfico, en horas. El historial es escalonado (docs/PLAN.md § 3): un
+ * punto por minuto las últimas 24 h, uno por hora hasta 90 días y uno por día después.
+ */
+export type ChartRange = 24 | 168 | 720 | 2160 | 8760;
 
 interface ChartSeries {
   values: number[];
@@ -60,12 +64,16 @@ export class AssetPage implements OnInit, OnDestroy {
   loadError = '';
   history: HistoryPoint[] = [];
   historyLoading = false;
+  historySource = '';
+  backfill: BackfillState = '';
   range: ChartRange = 24;
   amount = '1';
   readonly ranges: { hours: ChartRange; label: string }[] = [
     { hours: 24, label: '24 h' },
     { hours: 168, label: '7 d' },
-    { hours: 336, label: '14 d' },
+    { hours: 720, label: '30 d' },
+    { hours: 2160, label: '90 d' },
+    { hours: 8760, label: '1 año' },
   ];
   readonly formatPrice = formatPrice;
   readonly formatCompact = formatCompact;
@@ -103,6 +111,8 @@ export class AssetPage implements OnInit, OnDestroy {
       this.id = params.get('id') ?? '';
       this.asset = null;
       this.history = [];
+      this.historySource = '';
+      this.backfill = '';
       this.range = 24;
       this.amount = '1';
       this.started = true;
@@ -175,6 +185,8 @@ export class AssetPage implements OnInit, OnDestroy {
       next: (result) => {
         if (id === this.id && hours === this.range) {
           this.history = result.items;
+          this.historySource = result.source ?? '';
+          this.backfill = result.backfill ?? '';
           this.historyLoading = false;
           this.render();
         }
@@ -207,10 +219,12 @@ export class AssetPage implements OnInit, OnDestroy {
    */
   get series(): ChartSeries | null {
     if (this.history.length > 1) {
+      // En rangos de un mes o más alcanza con el día.
+      const moment = this.range >= 720 ? formatChartDay : formatMoment;
       return {
         values: this.history.map((point) => point.price),
-        from: formatMoment(this.history[0].at),
-        to: formatMoment(this.history[this.history.length - 1].at),
+        from: moment(this.history[0].at),
+        to: moment(this.history[this.history.length - 1].at),
         own: true,
       };
     }
@@ -247,8 +261,31 @@ export class AssetPage implements OnInit, OnDestroy {
       return source;
     }
     return this.series.own
-      ? `Historial de Hadouken, una cotización por minuto · ${source}`
+      ? `Historial de ${this.historySource || 'Hadouken'}, ${this.resolution} · Precio actual: ${source}`
       : `Tendencia de 7 días del proveedor · ${source}. El historial propio se completa con cada sincronización.`;
+  }
+
+  /** Cada cuánto hay un punto en el período elegido. */
+  get resolution(): string {
+    if (this.range <= 24) {
+      return 'una cotización por minuto';
+    }
+    return this.range <= 2160
+      ? 'una cotización por hora (por minuto en las últimas 24\u00a0h)'
+      : 'una cotización por día (por hora en los últimos 90 días)';
+  }
+
+  /**
+   * Aviso mientras se carga el último año de esta moneda, solo en los períodos que lo
+   * necesitan y si la serie todavía no cubre el período.
+   */
+  get backfillNote(): string {
+    if (this.backfill !== 'requested' || this.range < 720) {
+      return '';
+    }
+    const first = this.history[0]?.at;
+    const covered = first && Date.now() - new Date(first).getTime() > this.range * 3600_000 * 0.9;
+    return covered ? '' : 'Estamos cargando el historial del último año de esta moneda. Puede tardar unos minutos.';
   }
 
   /** Posición del precio dentro del rango de 24 h, de 0 a 100. */

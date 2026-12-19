@@ -233,3 +233,15 @@ export function formatMoment(value?: string | Date, now: Date = new Date()): str
   const day = sameDay ? 'hoy' : `${date.getDate()}${NBSP}${SHORT_MONTHS[date.getMonth()]}`;
   return `${day} ${formatTime(date)}`;
 }
+
+/** Día de un punto en rangos largos del gráfico: `12 dic 2025`, sin hora. */
+export function formatChartDay(value?: string | Date): string {
+  if (!value) {
+    return '';
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  return `${date.getDate()}${NBSP}${SHORT_MONTHS[date.getMonth()]}${NBSP}${date.getFullYear()}`;
+}

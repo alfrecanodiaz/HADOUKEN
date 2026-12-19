@@ -149,9 +149,28 @@ comercial conviene escribirles a los autores.
 
 | Proveedor | Qué da | Acceso y límites | Estado | Uso |
 | --- | --- | --- | --- | --- |
-| **CoinGecko** | Precios, capitalización, sparklines, histórico (`market_chart`, `ohlc`), datos globales | Demo gratis: 10.000 créditos/mes y 100 llamadas/min, con atribución; Basic US$ 35/mes | Documentado (hoy usamos la API pública sin clave) | Fuente principal. Con 1 página cada 60 s gastamos ≈ 43.000 llamadas/mes: **hace falta Basic o bajar la frecuencia a 5 min** |
-| Binance | Precios por ticker | Público | Verificado (respaldo actual) | Respaldo |
+| **CoinGecko** | Precios, capitalización, sparklines, histórico (`market_chart`, `ohlc`), datos globales | Sin clave: ~5 llamadas/min compartidas por IP, sin cupo mensual publicado. Demo gratis (con cuenta): 10.000 llamadas/mes, 100/min según la guía de errores, histórico solo del último año | Documentado (usamos la API pública sin clave) | Fuente principal. Los planes pagos quedaron descartados (19/12/2026). La clave Demo no alcanza para el mercado cada 60 s (≈ 43.000 llamadas/mes), pero sí para la carga del historial (`COINGECKO_DEMO_API_KEY`, opcional) |
+| Binance | Precios por ticker y velas (`/api/v3/klines`, hasta 1000 por llamada) | Público, sin clave. `data-api.binance.vision` es el dominio oficial solo de datos de mercado | Documentado (el contenedor de pruebas no llega a Binance) | Respaldo de precios y del historial largo |
 | alternative.me | Miedo y codicia | Público, atribución | Verificado (integrado) | Widget |
+
+#### Historial largo (fase 5, 19/12/2026)
+
+Cuánto cuesta en llamadas: cada moneda pide 2 llamadas a CoinGecko (`days=365&interval=daily` y
+`days=90`, que viene por hora) separadas por 20 s, y una moneda cada 40 s. Son ~2 llamadas por minuto más
+la del mercado: queda debajo de las ~5 por minuto de la API sin clave. El top 100 se carga en ~70 minutos
+(200 llamadas) y el relleno semanal suma ~800 llamadas por mes. Si CoinGecko responde 429, descansa 5
+minutos y esa moneda sale de Binance (4 llamadas: 365 velas diarias y 2160 horarias en tres tandas).
+
+- **Verificado** (pruebas con respuestas de la forma documentada; el contenedor no llega a CoinGecko ni a
+  Binance): compactación en SQLite y Postgres 16, cola de carga, respaldo a Binance tras un 429, descarte de
+  un par con otro precio, ficha a 1440 y 375 px con datos sembrados.
+- **Documentado:** granularidad automática de `market_chart` (1 día: 5 min; 2 a 90 días: por hora; más de
+  90: diaria a las 00:00 UTC); el plan Demo limita el histórico al último año; la API sin clave da ~5
+  llamadas/min por IP; Demo, 10.000 llamadas/mes. `data-api.binance.vision` sirve `/api/v3/klines` y
+  `/api/v3/ticker/24hr` sin clave.
+- **A confirmar en producción:** cuántos 429 da la API sin clave desde la IP compartida de Render; si
+  `data-api.binance.vision` responde desde Virginia (Binance bloquea IPs de EE. UU. con HTTP 451 en
+  `api.binance.com`; el respaldo de precios ya usa el dominio de datos por eso).
 
 ### Cuentas, avisos y contenido
 
@@ -219,7 +238,7 @@ al cambiar de pestaña y al abrir la ficha de un activo. Todo se apaga con `pref
 | 2 · Hecho | Desplazamiento suave y animaciones; guaraní oficial (BCP) y casas de cambio | — |
 | 3 · Código hecho | Migración a Postgres, sesiones en base, workers con lock, slog. Falta el deploy (Render Starter + base gestionada) | Decisiones 1 y 2 |
 | 4 | Login con Google y Facebook; páginas legales; correo de verificación y recuperación | 3, decisiones 3, 4 y 5 |
-| 5 · En curso | Rutas del frontend y ficha `/moneda/{id}` con historial propio (24 h, 7 d, 14 d) y precio en ₲: hecho. Falta historial largo (CoinGecko `market_chart`: 30 d, 1 año) | 3 (y plan CoinGecko) |
+| 5 · Hecho | Rutas del frontend y ficha `/moneda/{id}` con precio en ₲; historial escalonado con compactación y carga inicial de un año (CoinGecko gratis, Binance de respaldo); rangos 24 h, 7 d, 30 d, 90 d y 1 año | 3 |
 | 6 | Alertas (correo y Web Push; luego Telegram y WhatsApp) | 3, 4 |
 | 7 | Cartera, noticias, mapa de casas de cambio | 3, 5 |
 
@@ -228,7 +247,10 @@ al cambiar de pestaña y al abrir la ficha de un activo. Todo se apaga con `pref
 - Frankfurter: <https://api.frankfurter.dev/v2/providers>
 - DolarPy: <https://github.com/melizeche/dolarpy> · Volpe: <https://github.com/aVolpe/cotizacion>
 - CriptoYa: <https://criptoya.com/api>
-- CoinGecko, planes: <https://www.coingecko.com/en/api/pricing>
+- CoinGecko, planes: <https://www.coingecko.com/en/api/pricing> · `market_chart`:
+  <https://docs.coingecko.com/demo/reference/coins-id-market-chart> · sin clave:
+  <https://docs.coingecko.com/docs/keyless-public-api> · límites: <https://docs.coingecko.com/docs/common-errors-rate-limit>
+- Binance, dominios de datos de mercado: <https://developers.binance.com/docs/binance-spot-api-docs/faqs/market_data_only>
 - Render, precios de Postgres y discos: <https://render.com/pricing>
 - Neon, pooler: <https://neon.com/docs/connect/connection-pooling> · Neon, precios: <https://neon.com/pricing>
 - Render: <https://render.com/docs/free>, <https://render.com/docs/disks>,

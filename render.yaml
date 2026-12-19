@@ -31,8 +31,9 @@ services:
         value: "1"
       - key: MARKET_REFRESH_SECONDS
         value: "60"
+      # 0: los puntos diarios del historial se guardan sin límite.
       - key: HISTORY_RETENTION_DAYS
-        value: "14"
+        value: "0"
       # Cuentas propias: el plan free no tiene disco persistente y cada deploy
       # borra la base. Activar recién con disco o Postgres gestionado.
       - key: ALLOW_SIGNUP

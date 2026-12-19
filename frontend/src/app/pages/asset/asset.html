@@ -74,6 +74,9 @@
         } @else {
           <p class="empty muted">{{ historyLoading ? 'Actualizando…' : 'El gráfico aparece cuando se acumulan cotizaciones de esta moneda.' }}</p>
         }
+        @if (backfillNote) {
+          <p class="caption" role="status">{{ backfillNote }}</p>
+        }
         <p class="caption">{{ chartSource }}</p>
       </article>
 

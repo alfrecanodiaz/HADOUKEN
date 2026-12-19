@@ -1,5 +1,6 @@
 import {
   formatMoment,
+  formatChartDay,
   NBSP,
   buildHeadline,
   formatCount,
@@ -104,5 +105,10 @@ describe('format', () => {
     expect(formatMoment(new Date(2026, 11, 19, 22, 24), now)).toBe('hoy 22:24');
     expect(formatMoment(new Date(2026, 11, 12, 9, 5), now)).toBe('12\u00a0dic 09:05');
     expect(formatMoment('no es fecha', now)).toBe('');
+  });
+
+  it('formatea el día de un punto en rangos largos', () => {
+    expect(formatChartDay(new Date(2025, 11, 12, 9, 5))).toBe('12\u00a0dic\u00a02025');
+    expect(formatChartDay('no es fecha')).toBe('');
   });
 });

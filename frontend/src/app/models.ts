@@ -100,9 +100,16 @@ export interface EventList {
   items: EventItem[];
 }
 
+/** Estado de la carga del historial largo: '' sin pedir, en curso, hecha o fallida. */
+export type BackfillState = '' | 'requested' | 'done' | 'failed';
+
 export interface History {
   items: HistoryPoint[];
   hours: number;
+  /** Carga inicial del último año desde CoinGecko (o Binance de respaldo). */
+  backfill?: BackfillState;
+  /** Quién aporta la serie: «Hadouken», «Hadouken y CoinGecko» o «Hadouken y Binance». */
+  source?: string;
 }
 
 export interface FavoriteList {

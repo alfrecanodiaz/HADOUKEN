@@ -156,8 +156,10 @@ sus estilos propios en su `.scss` (como `pages/asset/asset.scss`).
   logo `.coin-lg`, nombre (`h1` en `--text-headline`), símbolo, `.tag-neutral` con el puesto y el botón
   `.btn-ghost` de favorito («Agregar a favoritos» / «En favoritos», `aria-pressed`) → precio en
   `--text-display` con la variación de 24 h (`.trend`) y su equivalente en guaraníes con el dólar del BCP →
-  tarjeta del gráfico con pestañas 24 h, 7 d y 14 d (historial propio; si todavía no hay, la tendencia de
-  7 días del proveedor, y se aclara), rango de fechas, mínimo, máximo y variación del período en chip →
+  tarjeta del gráfico con pestañas 24 h, 7 d, 30 d, 90 d y 1 año (historial propio, completado con
+  CoinGecko o Binance; si todavía no hay, la tendencia de 7 días del proveedor, y se aclara), rango de fechas
+  (desde 30 d, solo el día: `12 dic 2025`, `formatChartDay`), aviso `.caption` con `role="status"` mientras
+  se carga el último año, fuente con la resolución del período, mínimo, máximo y variación del período en chip →
   cifras (capitalización, volumen, ranking). Al costado (360 px; debajo con menos de 1100 px): rango de
   24 h (barra con `--color-up-vivid` y marca del precio), conversor moneda → USD → PYG y variaciones de
   1 h, 24 h y 7 d. No se muestran datos que no guardamos (oferta circulante, máximo histórico) ni

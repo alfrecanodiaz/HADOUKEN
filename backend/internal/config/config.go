@@ -19,17 +19,23 @@ type Config struct {
 	CookieSecure bool
 	DatabasePath string
 	// DatabaseURL (postgres://…) activa Postgres; vacía, se usa SQLite en DatabasePath.
-	DatabaseURL        string
-	LogFormat          string
-	LogLevel           string
-	CoinGeckoAPIKey    string
-	CoinGeckoAPIBase   string
-	CoinGeckoMaxPages  int
-	MarketRefresh      time.Duration
-	HistoryRetention   time.Duration
-	FrankfurterAPIBase string
-	FearGreedAPIBase   string
-	AllowSignup        bool
+	DatabaseURL       string
+	LogFormat         string
+	LogLevel          string
+	CoinGeckoAPIKey   string
+	CoinGeckoAPIBase  string
+	CoinGeckoMaxPages int
+	MarketRefresh     time.Duration
+	// HistoryRetention es cuánto se guardan los puntos diarios; 0 es sin límite.
+	HistoryRetention time.Duration
+	// Carga inicial del historial largo (CoinGecko market_chart, Binance de respaldo).
+	HistoryBackfillTop      int
+	HistoryBackfillInterval time.Duration
+	CoinGeckoDemoAPIKey     string
+	BinanceAPIBase          string
+	FrankfurterAPIBase      string
+	FearGreedAPIBase        string
+	AllowSignup             bool
 	// Guaraní: BCP (Frankfurter v2) y casas de cambio.
 	FrankfurterV2Base string
 	DolarPyAPIBase    string
@@ -55,16 +61,20 @@ func Load() (Config, error) {
 	}
 
 	cfg := Config{
-		BindAddress:        bindAddress,
-		User:               env("APP_USER", "JOS"),
-		Password:           env("APP_PASSWORD", ""),
-		CookieSecure:       strings.EqualFold(env("COOKIE_SECURE", "false"), "true"),
-		DatabasePath:       env("DATABASE_PATH", "../data/market.db"),
-		DatabaseURL:        env("DATABASE_URL", ""),
-		LogFormat:          strings.ToLower(env("LOG_FORMAT", "text")),
-		LogLevel:           strings.ToLower(env("LOG_LEVEL", "info")),
-		CoinGeckoAPIKey:    strings.TrimSpace(os.Getenv("COINGECKO_API_KEY")),
-		CoinGeckoAPIBase:   strings.TrimRight(env("COINGECKO_API_BASE", "https://pro-api.coingecko.com/api/v3"), "/"),
+		BindAddress:      bindAddress,
+		User:             env("APP_USER", "JOS"),
+		Password:         env("APP_PASSWORD", ""),
+		CookieSecure:     strings.EqualFold(env("COOKIE_SECURE", "false"), "true"),
+		DatabasePath:     env("DATABASE_PATH", "../data/market.db"),
+		DatabaseURL:      env("DATABASE_URL", ""),
+		LogFormat:        strings.ToLower(env("LOG_FORMAT", "text")),
+		LogLevel:         strings.ToLower(env("LOG_LEVEL", "info")),
+		CoinGeckoAPIKey:  strings.TrimSpace(os.Getenv("COINGECKO_API_KEY")),
+		CoinGeckoAPIBase: strings.TrimRight(env("COINGECKO_API_BASE", "https://pro-api.coingecko.com/api/v3"), "/"),
+		// Clave gratis del plan Demo: solo para la carga del historial (10 mil llamadas por mes).
+		CoinGeckoDemoAPIKey: strings.TrimSpace(os.Getenv("COINGECKO_DEMO_API_KEY")),
+		// Dominio de Binance solo para datos públicos de mercado, sin clave.
+		BinanceAPIBase:     strings.TrimRight(env("BINANCE_API_BASE", "https://data-api.binance.vision"), "/"),
 		FrankfurterAPIBase: strings.TrimRight(env("FRANKFURTER_API_BASE", "https://api.frankfurter.dev/v1"), "/"),
 		FearGreedAPIBase:   strings.TrimRight(env("FEAR_GREED_API_BASE", "https://api.alternative.me"), "/"),
 		AllowSignup:        strings.EqualFold(env("ALLOW_SIGNUP", "false"), "true"),
@@ -104,11 +114,28 @@ func Load() (Config, error) {
 	}
 	cfg.ExchangeRefresh = time.Duration(exchangeMinutes) * time.Minute
 
-	retentionDays, err := positiveInt("HISTORY_RETENTION_DAYS", 14)
+	retentionDays, err := positiveOrZeroInt("HISTORY_RETENTION_DAYS", 0)
 	if err != nil {
 		return Config{}, err
 	}
+	if retentionDays > 0 && retentionDays < 90 {
+		return Config{}, fmt.Errorf("HISTORY_RETENTION_DAYS debe ser 0 (sin límite) o al menos 90: el historial guarda horas por 90 días")
+	}
 	cfg.HistoryRetention = time.Duration(retentionDays) * 24 * time.Hour
+
+	backfillTop, err := positiveOrZeroInt("HISTORY_BACKFILL_TOP", 100)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.HistoryBackfillTop = backfillTop
+	backfillSeconds, err := positiveInt("HISTORY_BACKFILL_SECONDS", 40)
+	if err != nil {
+		return Config{}, err
+	}
+	if backfillSeconds < 15 {
+		return Config{}, fmt.Errorf("HISTORY_BACKFILL_SECONDS debe ser al menos 15 para respetar el límite gratis de CoinGecko")
+	}
+	cfg.HistoryBackfillInterval = time.Duration(backfillSeconds) * time.Second
 
 	if !isLoopback(cfg.BindAddress) {
 		publicAccess := strings.EqualFold(env("PUBLIC_ACCESS", "false"), "true")

@@ -33,8 +33,20 @@ componentes base, formato de números y checklist para cada PR de UI. Es obligat
   cuando cambia la compra o la venta. Un dato con más de 3 horas se marca como viejo y, si la otra fuente
   tiene la misma casa con dato fresco, se usa esa de respaldo. Cada fuente falla por separado y queda en
   el registro de eventos.
-- Los gráficos muestran el historial local acumulado (una cotización por minuto, 14 días) y, mientras no
-  alcanza, la tendencia de 7 días del proveedor.
+- **Historial de precios** (`price_history`, escalonado): un punto por minuto las últimas 24 h, uno por
+  hora hasta 90 días y uno por día después. Una compactación cada hora deja el último punto de cada hora
+  o día (la primera, al arrancar, recorre toda la tabla). `HISTORY_RETENTION_DAYS` borra los diarios más
+  viejos; `0` (por defecto) los guarda sin límite.
+- **Carga inicial del último año:** un worker pide, de a una moneda y con pausas
+  (`HISTORY_BACKFILL_SECONDS`, 40 s por defecto), el año diario y los 90 días por hora a CoinGecko
+  (`/coins/{id}/market_chart`, API pública sin clave). Primero las monedas cuya ficha alguien abrió, después
+  el top `HISTORY_BACKFILL_TOP` (100) y una vez por semana vuelve a pedirlas para rellenar los huecos de
+  cuando el servidor estuvo apagado. Si CoinGecko responde 429 o no tiene la moneda, usa las velas públicas
+  de Binance (`/api/v3/klines` en `data-api.binance.vision`, par `SÍMBOLOUSDT`) y descarta el par si su
+  precio difiere más de 15 % del actual. Lo propio nunca se pisa. El estado queda en `history_backfill`.
+- La ficha muestra 24 h, 7 d, 30 d, 90 d y 1 año (a lo sumo 400 puntos repartidos en el tiempo) y nombra la
+  fuente: «Hadouken», «Hadouken y CoinGecko» o «Hadouken y Binance». Si todavía no hay historial propio,
+  usa la tendencia de 7 días del proveedor y lo aclara.
 - El índice de miedo y codicia se consulta cada hora en alternative.me (gratuito, con atribución visible).
   La dominancia de BTC y ETH se calcula con las capitalizaciones guardadas.
 - **Cuentas propias y favoritos:** con `ALLOW_SIGNUP=true` cualquiera puede crear una cuenta con correo y
@@ -72,7 +84,7 @@ en todas las respuestas.
 | Ruta | Página |
 | --- | --- |
 | `/` | Inicio «Mercado» (anclas `#mercado`, `#resumen`, `#cripto`, `#divisas`) |
-| `/moneda/{id}` | Ficha de una moneda: precio con su equivalente en guaraníes, gráfico de 24 h, 7 d y 14 d, cifras, rango de 24 h, conversor y variaciones |
+| `/moneda/{id}` | Ficha de una moneda: precio con su equivalente en guaraníes, gráfico de 24 h, 7 d, 30 d, 90 d y 1 año, cifras, rango de 24 h, conversor y variaciones |
 
 La app es una cáscara (`app.ts`: login, cabecera, pie) con un `router-outlet`. El estado compartido
 (sesión, resumen, favoritos, BCP, buscador) vive en `market-store.ts` con signals; cada página carga sus

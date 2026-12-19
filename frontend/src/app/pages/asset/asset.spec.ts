@@ -63,6 +63,41 @@ describe('AssetPage', () => {
     expect(el.textContent).toContain('Tendencia de 7 días del proveedor');
   });
 
+  it('muestra 30 d, 90 d y 1 año con la fuente del historial largo', async () => {
+    await harness.navigateByUrl('/moneda/bitcoin', AssetPage);
+    http.expectOne('/api/v1/assets/bitcoin').flush(bitcoin);
+    http.expectOne((req) => req.url.endsWith('/history')).flush({ hours: 24, items: [], backfill: 'requested', source: 'Hadouken' });
+    await harness.fixture.whenStable();
+    const el = harness.routeNativeElement as HTMLElement;
+    const tabs = Array.from(el.querySelectorAll('.chart-head .tab')) as HTMLButtonElement[];
+    expect(tabs.map((tab) => tab.textContent?.trim())).toEqual(['24 h', '7 d', '30 d', '90 d', '1 año']);
+
+    // Mientras se carga el año, la serie corta muestra el aviso.
+    tabs.find((tab) => tab.textContent?.includes('1 año'))!.click();
+    const recent = new Date(Date.now() - 3 * 86400_000).toISOString();
+    const now = new Date().toISOString();
+    http.expectOne((req) => req.params.get('hours') === '8760').flush({
+      hours: 8760, backfill: 'requested', source: 'Hadouken',
+      items: [{ at: recent, price: 95000 }, { at: now, price: 97000 }],
+    });
+    await harness.fixture.whenStable();
+    expect(el.textContent).toContain('Estamos cargando el historial del último año');
+
+    // Con el año cargado, nombra la fuente y la resolución, y fechas sin hora.
+    tabs.find((tab) => tab.textContent?.includes('90 d'))!.click();
+    const old = new Date(Date.now() - 89 * 86400_000);
+    http.expectOne((req) => req.params.get('hours') === '2160').flush({
+      hours: 2160, backfill: 'done', source: 'Hadouken y CoinGecko',
+      items: [{ at: old.toISOString(), price: 60000 }, { at: now, price: 97000 }],
+    });
+    await harness.fixture.whenStable();
+    const text = el.textContent!.replaceAll('\u00a0', ' ');
+    expect(text).not.toContain('Estamos cargando');
+    expect(text).toContain('Historial de Hadouken y CoinGecko, una cotización por hora');
+    expect(text).toContain(`${old.getFullYear()} –`);
+    expect(text).toContain('+61,67 %');
+  });
+
   it('explica cuando la moneda no existe', async () => {
     await harness.navigateByUrl('/moneda/no-existe', AssetPage);
     http.expectOne('/api/v1/assets/no-existe').flush({ error: 'No existe ese activo' }, { status: 404, statusText: 'Not Found' });

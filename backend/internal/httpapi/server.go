@@ -277,20 +277,79 @@ func (a *API) asset(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, asset)
 }
 
-// maxHistoryPoints limita los puntos por respuesta: con una cotización por
-// minuto, 7 días son ~10 mil puntos y el gráfico no necesita tantos.
+// maxHistoryPoints limita los puntos por respuesta: 90 días por hora son
+// ~2200 puntos y el gráfico no necesita tantos.
 const maxHistoryPoints = 400
 
+// maxHistoryHours es el rango más largo de la ficha: un año (con margen).
+const maxHistoryHours = 24 * 366
+
 func (a *API) history(w http.ResponseWriter, r *http.Request) {
-	hours := queryInt(r, "hours", 24, 1, 24*14)
+	hours := queryInt(r, "hours", 24, 1, maxHistoryHours)
+	id := r.PathValue("id")
 	ctx, cancel := contextWithTimeout(r)
 	defer cancel()
-	points, err := a.store.History(ctx, r.PathValue("id"), time.Now().Add(-time.Duration(hours)*time.Hour))
+	points, err := a.store.History(ctx, id, time.Now().Add(-time.Duration(hours)*time.Hour))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "No se pudo leer el historial")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": thinPoints(points, maxHistoryPoints), "hours": hours})
+	// Abrir la ficha adelanta la carga del historial largo de esa moneda.
+	if err := a.store.RequestBackfill(ctx, id, time.Now()); err != nil {
+		slog.Warn("no se pudo pedir el historial largo", "asset", id, "error", err)
+	}
+	backfill, source, err := a.store.BackfillStatus(ctx, id)
+	if err != nil {
+		backfill, source = "", ""
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"items":    thinByTime(points, maxHistoryPoints),
+		"hours":    hours,
+		"backfill": backfill,
+		"source":   historySource(backfill, source),
+	})
+}
+
+// historySource nombra de dónde sale la serie que ve la ficha.
+func historySource(backfill, source string) string {
+	if backfill != storage.BackfillDone {
+		return "Hadouken"
+	}
+	switch source {
+	case "coingecko":
+		return "Hadouken y CoinGecko"
+	case "binance":
+		return "Hadouken y Binance"
+	}
+	return "Hadouken"
+}
+
+// thinByTime reduce una serie a lo sumo a max puntos repartidos en el tiempo:
+// divide el período en max tramos iguales y deja el último punto de cada uno.
+// Así un año con días, horas y minutos no le da más ancho del gráfico a las
+// últimas 24 h solo porque tienen más puntos. Conserva siempre el primero.
+func thinByTime(points []storage.PricePoint, max int) []storage.PricePoint {
+	if len(points) <= max || max < 2 {
+		return points
+	}
+	first, last := points[0].At, points[len(points)-1].At
+	span := last.Sub(first)
+	if span <= 0 {
+		return thinPoints(points, max)
+	}
+	out := make([]storage.PricePoint, 0, max+1)
+	out = append(out, points[0])
+	bucket := -1
+	for i := 1; i < len(points); i++ {
+		current := int(float64(points[i].At.Sub(first)) / float64(span) * float64(max-1))
+		if current == bucket {
+			out[len(out)-1] = points[i]
+			continue
+		}
+		bucket = current
+		out = append(out, points[i])
+	}
+	return out
 }
 
 // thinPoints reduce una serie a lo sumo a max puntos tomando uno cada tantos,

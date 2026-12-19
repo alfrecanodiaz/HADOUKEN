@@ -16,7 +16,7 @@ func TestLoadBindsToPlatformPort(t *testing.T) {
 	t.Setenv("COINGECKO_API_KEY", "")
 	t.Setenv("COINGECKO_MAX_PAGES", "1")
 	t.Setenv("MARKET_REFRESH_SECONDS", "60")
-	t.Setenv("HISTORY_RETENTION_DAYS", "14")
+	t.Setenv("HISTORY_RETENTION_DAYS", "0")
 
 	cfg, err := Load()
 	if err != nil {
