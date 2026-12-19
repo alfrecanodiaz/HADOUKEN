@@ -344,6 +344,9 @@ func ParseVolpe(body []byte, currency string) ([]storage.ExchangeQuote, error) {
 		if house == "" {
 			house = HouseKey(item.Place.Code)
 		}
+		if house == "bcp" {
+			name = "BCP (referencial)"
+		}
 		key := house + "|" + branch
 		if seen[key] {
 			continue
@@ -449,31 +452,46 @@ func ParseCriptoYa(body []byte) ([]storage.ExchangeQuote, error) {
 
 // ---------------------------------------------------------------------------
 
+// houseAliases unifica claves que cada fuente escribe distinto (verificado
+// en vivo el 19/12/2026: DolarPy «gnbfusion» es «Banco GNB» en Volpe).
+var houseAliases = map[string]string{
+	"gnbfusion": "gnb",
+	"amambay":   "basa",
+}
+
 // HouseKey normaliza el nombre de una casa para cruzar fuentes: «Cambios
-// Chaco», «cambioschaco» y «CAMBIOS CHACO S.A.» dan «chaco».
+// Chaco», «cambioschaco» y «CAMBIOS CHACO S.A.» dan «chaco»; «Banco GNB» y
+// «gnbfusion» dan «gnb». El BCP (también publicado por Volpe) da «bcp».
 func HouseKey(name string) string {
 	replacer := strings.NewReplacer("á", "a", "é", "e", "í", "i", "ó", "o", "ú", "u", "ñ", "n", "ü", "u")
-	text := replacer.Replace(strings.ToLower(name))
+	words := strings.FieldsFunc(replacer.Replace(strings.ToLower(name)), func(r rune) bool {
+		return !((r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '.')
+	})
 	var b strings.Builder
-	for _, r := range text {
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
-			b.WriteRune(r)
+	for _, word := range words {
+		// Razón social («S.A.», «SAE») fuera, sin tocar nombres que terminan en «sa» (BASA).
+		switch strings.ReplaceAll(word, ".", "") {
+		case "sa", "sae", "srl":
+			continue
 		}
+		b.WriteString(strings.ReplaceAll(word, ".", ""))
 	}
 	key := b.String()
-	for _, suffix := range []string{"sae", "sa"} {
-		if strings.HasSuffix(key, suffix) && len(key) > len(suffix)+3 {
-			key = strings.TrimSuffix(key, suffix)
-			break
+	if strings.HasPrefix(key, "bancocentraldelparaguay") {
+		return "bcp"
+	}
+	for _, prefix := range []string{"banco", "cambios", "cambio", "casade"} {
+		if strings.HasPrefix(key, prefix) && len(key) > len(prefix) {
+			key = strings.TrimPrefix(key, prefix)
 		}
 	}
-	for _, word := range []string{"cambios", "cambio", "casade"} {
-		if strings.HasPrefix(key, word) && len(key) > len(word) {
-			key = strings.TrimPrefix(key, word)
+	for _, suffix := range []string{"cambios", "cambio"} {
+		if strings.HasSuffix(key, suffix) && len(key) > len(suffix) {
+			key = strings.TrimSuffix(key, suffix)
 		}
-		if strings.HasSuffix(key, word) && len(key) > len(word) {
-			key = strings.TrimSuffix(key, word)
-		}
+	}
+	if alias, ok := houseAliases[key]; ok {
+		return alias
 	}
 	return key
 }

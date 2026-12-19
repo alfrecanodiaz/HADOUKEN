@@ -96,10 +96,16 @@ oficial; **a confirmar** = dato de terceros o sin acceso.
 **Implementado (19/12/2026, rama `ken`):** clientes en `backend/internal/market/guarani.go`, pizarra en
 `board.go`, tablas `fx_rates` (con `provider`) y `exchange_quotes` en `storage/guarani.go`, endpoints
 `/api/v1/fx`, `/api/v1/fx/{moneda}/history` y `/api/v1/exchanges`, y sección «Guaraní» en el inicio. Los
-parsers se probaron con respuestas de ejemplo armadas a partir del código abierto de cada proveedor
-(`backend/internal/market/testdata`): el entorno donde se hizo no tenía salida a esos dominios, así que
-falta confirmar contra las APIs en vivo antes de publicar (en especial el formato de fecha de Volpe y los
-campos de CriptoYa).
+parsers se prueban con respuestas reales guardadas el 19/12/2026 (`backend/internal/market/testdata/live_*`)
+y con ejemplos armados para los casos borde.
+
+**Verificado en vivo el 19/12/2026:** Frankfurter v2 BCP (25 monedas, USD→PYG 6.241,03 al 18/12; histórico
+con `from` de un año: 6.994 filas), DolarPy (12 entradas; `updated` en hora local; no actualiza los fines de
+semana, así que el sábado quedó como dato viejo y Volpe hizo de respaldo), Volpe (USD 77 sucursales, BRL 76,
+ARS 75, EUR 77; fechas ISO con `Z`; incluye al BCP como «Banco Central del Paraguay (Cotización
+referencial)», que se trata como referencia) y CriptoYa USDT/PYG (Binance, OKX, Bybit, El Dorado, BingX y
+x4t, con `totalAsk`/`totalBid`). Los nombres de bancos difieren entre fuentes («gnbfusion» y «Banco GNB»):
+se unifican en `HouseKey`.
 
 Las fuentes comunitarias (DolarPy, Volpe) leen las páginas de cada casa: guardamos cada dato con su hora
 y su fuente, mostramos «dato viejo» si pasan 3 h y usamos la otra fuente como respaldo. Antes de un uso
@@ -176,7 +182,7 @@ al cambiar de pestaña y al abrir el detalle de un activo. Todo se apaga con `pr
 | Fase | Contenido | Depende de |
 | --- | --- | --- |
 | 1 · Hecho | Diseño «Claro mercado», favoritos, cuentas con correo, miedo y codicia | — |
-| 2 · Hecho (verificación en vivo pendiente) | Desplazamiento suave y animaciones; guaraní oficial (BCP) y casas de cambio | — |
+| 2 · Hecho | Desplazamiento suave y animaciones; guaraní oficial (BCP) y casas de cambio | — |
 | 3 | Migración a Postgres, sesiones en base, deploy en Render Starter + Neon | Decisiones 1 y 2 |
 | 4 | Login con Google y Facebook; páginas legales; correo de verificación y recuperación | 3, decisiones 3, 4 y 5 |
 | 5 | Historial y gráficos por rango (CoinGecko `market_chart`), precios en ₲ | 3 (y plan CoinGecko) |

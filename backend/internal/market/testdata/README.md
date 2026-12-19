@@ -1,9 +1,10 @@
 # Fixtures de proveedores del guaraní
 
-Respuestas de ejemplo para las pruebas de los parsers (los tests no usan red).
-Se armaron con la forma que documenta cada proveedor y valores cercanos a los
-verificados el 7/12/2026; cuando haya acceso en vivo conviene reemplazarlas por
-respuestas reales guardadas tal cual.
+Respuestas para las pruebas de los parsers (los tests no usan red).
+
+- `live_*_2026-12-19.json`: respuestas reales guardadas tal cual el 19/12/2026 (sábado).
+- El resto se armó con la forma que documenta cada proveedor y valores controlados,
+  para probar casos borde (ceros, cifras en texto, fechas en milisegundos).
 
 | Archivo | Fuente | Forma |
 | --- | --- | --- |

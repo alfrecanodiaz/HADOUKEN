@@ -79,7 +79,7 @@ func TestParseDolarPy(t *testing.T) {
 	if chaco.HouseName != "Cambios Chaco" || chaco.Buy != 6270 || chaco.Sell != 6350 || chaco.Currency != "USD" {
 		t.Fatalf("Chaco mal leído: %+v", chaco)
 	}
-	if gnb := houses["gnbfusion|"]; gnb.Buy != 6220 || gnb.Sell != 6380 {
+	if gnb := houses["gnb|"]; gnb.Buy != 6220 || gnb.Sell != 6380 {
 		t.Fatalf("cifras en texto es-PY mal leídas: %+v", gnb)
 	}
 	// 11:20 en Asunción (UTC−3) = 14:20 UTC.
@@ -139,6 +139,15 @@ func TestHouseKeyCruzaFuentes(t *testing.T) {
 		"MyD Cambios":        "myd",
 		"Cambios Alberdi":    "alberdi",
 		"La Moneda":          "lamoneda",
+		"La Moneda Cambios":  "lamoneda",
+		"Fe Cambios S.A.":    "fe",
+		"Banco BASA":         "basa",
+		"Banco GNB":          "gnb",
+		"gnbfusion":          "gnb",
+		"Banco Familiar":     "familiar",
+		"familiar":           "familiar",
+		"EuroCambios":        "euro",
+		"Banco Central del Paraguay (Cotización referencial)": "bcp",
 	}
 	for in, want := range cases {
 		if got := HouseKey(in); got != want {
@@ -270,5 +279,45 @@ func TestClientesUsanRutasDocumentadas(t *testing.T) {
 	}
 	if _, err := NewVolpeClient(server.URL+"/api").Quotes(ctx, "XYZ"); err == nil {
 		t.Fatal("se esperaba error con HTTP 404")
+	}
+}
+
+// Respuestas reales guardadas el 19/12/2026 (sábado: DolarPy no actualiza los
+// fines de semana y Volpe sí, así que Volpe hace de respaldo).
+func TestBoardConRespuestasReales(t *testing.T) {
+	rates, err := ParseBCPRates(fixture(t, "live_bcp_2026-12-19.json"), time.Now())
+	if err != nil || len(rates) < 20 {
+		t.Fatalf("BCP real: %d tasas, %v", len(rates), err)
+	}
+	dolarpy, err := ParseDolarPy(fixture(t, "live_dolarpy_2026-12-19.json"))
+	if err != nil {
+		t.Fatalf("DolarPy real: %v", err)
+	}
+	volpe, err := ParseVolpe(fixture(t, "live_volpe_usd_2026-12-19.json"), "USD")
+	if err != nil {
+		t.Fatalf("Volpe real: %v", err)
+	}
+	if _, err := ParseCriptoYa(fixture(t, "live_criptoya_usdt_2026-12-19.json")); err != nil {
+		t.Fatalf("CriptoYa real: %v", err)
+	}
+	now := time.Date(2026, 12, 19, 21, 40, 0, 0, time.UTC)
+	board := BuildBoard("USD", append(dolarpy, volpe...), now)
+	seen := map[string]bool{}
+	for _, row := range board.Houses {
+		if row.House == "bcp" || row.House == "set" {
+			t.Fatalf("referencia en la pizarra: %+v", row)
+		}
+		if seen[row.House] {
+			t.Fatalf("casa duplicada entre fuentes: %s", row.House)
+		}
+		seen[row.House] = true
+	}
+	for _, house := range []string{"gnb", "familiar", "chaco", "maxi"} {
+		if !seen[house] {
+			t.Errorf("falta %s", house)
+		}
+	}
+	if board.BestBuy == nil || board.BestBuy.Stale || board.BestSell == nil || board.BestSell.Stale {
+		t.Fatalf("mejores precios deben salir de datos frescos: %+v %+v", board.BestBuy, board.BestSell)
 	}
 }
