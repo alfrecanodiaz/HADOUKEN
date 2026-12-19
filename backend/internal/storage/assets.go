@@ -7,13 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"time"
-
-	_ "modernc.org/sqlite"
 )
-
-type Store struct {
-	db *sql.DB
-}
 
 type Asset struct {
 	ID            string    `json:"id"`
@@ -60,6 +54,9 @@ type Summary struct {
 	UpdatedAt    time.Time `json:"updated_at"`
 }
 
+const upsertPriceHistory = `INSERT INTO price_history(asset_id, recorded_at, price) VALUES(?, ?, ?)
+ON CONFLICT(asset_id, recorded_at) DO UPDATE SET price = excluded.price`
+
 // AssetQuery describe una consulta paginada del listado de activos.
 // Sort admite "" (ranking), "gainers" y "losers" (top 100 por capitalización) y "volume".
 type AssetQuery struct {
@@ -76,76 +73,10 @@ type PricePoint struct {
 	Price float64   `json:"price"`
 }
 
-func Open(path string) (*Store, error) {
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		return nil, fmt.Errorf("abrir SQLite: %w", err)
-	}
-	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;`); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("configurar SQLite: %w", err)
-	}
-	schema := `
-CREATE TABLE IF NOT EXISTS assets (
-  id TEXT PRIMARY KEY,
-  symbol TEXT NOT NULL,
-  name TEXT NOT NULL,
-  image TEXT NOT NULL DEFAULT '',
-  rank INTEGER NOT NULL DEFAULT 0,
-  price REAL NOT NULL,
-  market_cap REAL NOT NULL DEFAULT 0,
-  volume_24h REAL NOT NULL DEFAULT 0,
-  high_24h REAL NOT NULL DEFAULT 0,
-  low_24h REAL NOT NULL DEFAULT 0,
-  change_1h REAL NOT NULL DEFAULT 0,
-  change_24h REAL NOT NULL DEFAULT 0,
-  change_7d REAL NOT NULL DEFAULT 0,
-  last_updated TEXT NOT NULL,
-  recorded_at TEXT NOT NULL,
-  sparkline_7d TEXT NOT NULL DEFAULT '[]'
-);
-CREATE TABLE IF NOT EXISTS price_history (
-  asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
-  recorded_at TEXT NOT NULL,
-  price REAL NOT NULL,
-  PRIMARY KEY (asset_id, recorded_at)
-);
-CREATE INDEX IF NOT EXISTS idx_price_history_recorded ON price_history(recorded_at);
-CREATE INDEX IF NOT EXISTS idx_assets_rank ON assets(rank);
-CREATE INDEX IF NOT EXISTS idx_assets_name ON assets(name);
-CREATE TABLE IF NOT EXISTS events (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  level TEXT NOT NULL,
-  event_type TEXT NOT NULL,
-  message TEXT NOT NULL,
-  created_at TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_events_created ON events(created_at DESC);
-`
-	if _, err := db.Exec(schema); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("crear esquema SQLite: %w", err)
-	}
-	if _, err := db.Exec(accountsSchema); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("crear esquema de cuentas: %w", err)
-	}
-	if err := migrateGuarani(db); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("crear esquema de divisas: %w", err)
-	}
-	return &Store{db: db}, nil
-}
-
-func (s *Store) Close() error {
-	return s.db.Close()
-}
-
 func (s *Store) Log(ctx context.Context, level, eventType, message string) error {
 	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO events(level, event_type, message, created_at) VALUES(?, ?, ?, ?)`,
-		level, eventType, message, time.Now().UTC().Format(time.RFC3339Nano))
+		s.rb(`INSERT INTO events(level, event_type, message, created_at) VALUES(?, ?, ?, ?)`),
+		level, eventType, message, s.ts(time.Now()))
 	return err
 }
 
@@ -164,7 +95,7 @@ func (s *Store) SaveAssets(ctx context.Context, assets []Asset, recordedAt time.
 		if asset.LastUpdated.IsZero() {
 			asset.LastUpdated = recordedAt
 		}
-		_, err = tx.ExecContext(ctx, `
+		_, err = tx.ExecContext(ctx, s.rb(`
 INSERT INTO assets (
  id, symbol, name, image, rank, price, market_cap, volume_24h, high_24h,
  low_24h, change_1h, change_24h, change_7d, last_updated, recorded_at, sparkline_7d
@@ -175,18 +106,15 @@ ON CONFLICT(id) DO UPDATE SET
  volume_24h=excluded.volume_24h, high_24h=excluded.high_24h, low_24h=excluded.low_24h,
  change_1h=excluded.change_1h, change_24h=excluded.change_24h,
  change_7d=excluded.change_7d, last_updated=excluded.last_updated,
- recorded_at=excluded.recorded_at, sparkline_7d=excluded.sparkline_7d`,
+ recorded_at=excluded.recorded_at, sparkline_7d=excluded.sparkline_7d`),
 			asset.ID, asset.Symbol, asset.Name, asset.Image, asset.Rank, asset.Price,
 			asset.MarketCap, asset.Volume24h, asset.High24h, asset.Low24h,
 			asset.Change1h, asset.Change24h, asset.Change7d,
-			asset.LastUpdated.UTC().Format(time.RFC3339Nano),
-			recordedAt.UTC().Format(time.RFC3339Nano), string(sparkline))
+			s.ts(asset.LastUpdated), s.ts(recordedAt), string(sparkline))
 		if err != nil {
 			return fmt.Errorf("guardar activo %s: %w", asset.ID, err)
 		}
-		_, err = tx.ExecContext(ctx,
-			`INSERT OR REPLACE INTO price_history(asset_id, recorded_at, price) VALUES(?, ?, ?)`,
-			asset.ID, recordedAt.UTC().Format(time.RFC3339Nano), asset.Price)
+		_, err = tx.ExecContext(ctx, s.rb(upsertPriceHistory), asset.ID, s.ts(recordedAt), asset.Price)
 		if err != nil {
 			return fmt.Errorf("guardar historial de %s: %w", asset.ID, err)
 		}
@@ -206,13 +134,13 @@ func (s *Store) MergeFallbackAssets(ctx context.Context, assets []Asset, recorde
 	}
 	defer tx.Rollback()
 
-	recorded := recordedAt.UTC().Format(time.RFC3339Nano)
+	recorded := s.ts(recordedAt)
 	newAssets := make([]Asset, 0)
 	for _, asset := range assets {
 		var existingID string
-		err := tx.QueryRowContext(ctx, `
+		err := tx.QueryRowContext(ctx, s.rb(`
 SELECT id FROM assets WHERE symbol = ? AND id <> ?
-ORDER BY CASE WHEN rank = 0 THEN 1 ELSE 0 END, rank, market_cap DESC LIMIT 1`,
+ORDER BY CASE WHEN rank = 0 THEN 1 ELSE 0 END, rank, market_cap DESC LIMIT 1`),
 			asset.Symbol, asset.ID).Scan(&existingID)
 		if errors.Is(err, sql.ErrNoRows) {
 			newAssets = append(newAssets, asset)
@@ -225,20 +153,18 @@ ORDER BY CASE WHEN rank = 0 THEN 1 ELSE 0 END, rank, market_cap DESC LIMIT 1`,
 		if lastUpdated.IsZero() {
 			lastUpdated = recordedAt
 		}
-		if _, err := tx.ExecContext(ctx, `
+		if _, err := tx.ExecContext(ctx, s.rb(`
 UPDATE assets SET price = ?, high_24h = ?, low_24h = ?, change_24h = ?,
- last_updated = ?, recorded_at = ? WHERE id = ?`,
+ last_updated = ?, recorded_at = ? WHERE id = ?`),
 			asset.Price, asset.High24h, asset.Low24h, asset.Change24h,
-			lastUpdated.UTC().Format(time.RFC3339Nano), recorded, existingID); err != nil {
+			s.ts(lastUpdated), recorded, existingID); err != nil {
 			return fmt.Errorf("actualizar activo %s: %w", existingID, err)
 		}
-		if _, err := tx.ExecContext(ctx,
-			`INSERT OR REPLACE INTO price_history(asset_id, recorded_at, price) VALUES(?, ?, ?)`,
-			existingID, recorded, asset.Price); err != nil {
+		if _, err := tx.ExecContext(ctx, s.rb(upsertPriceHistory), existingID, recorded, asset.Price); err != nil {
 			return fmt.Errorf("guardar historial de %s: %w", existingID, err)
 		}
 		// Si quedó una fila "huérfana" del respaldo con el mismo ticker, se elimina.
-		if _, err := tx.ExecContext(ctx, `DELETE FROM assets WHERE id = ? AND image = '' AND market_cap = 0`, asset.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, s.rb(`DELETE FROM assets WHERE id = ? AND image = '' AND market_cap = 0`), asset.ID); err != nil {
 			return fmt.Errorf("depurar duplicado %s: %w", asset.ID, err)
 		}
 	}
@@ -278,14 +204,14 @@ WHERE image = '' AND market_cap = 0 AND id = lower(symbol)
 // sincronización completa de CoinGecko, para que no compartan puesto con los vigentes.
 func (s *Store) ClearStaleRanks(ctx context.Context, recordedAt time.Time) error {
 	_, err := s.db.ExecContext(ctx,
-		`UPDATE assets SET rank = 0 WHERE rank > 0 AND recorded_at <> ?`,
-		recordedAt.UTC().Format(time.RFC3339Nano))
+		s.rb(`UPDATE assets SET rank = 0 WHERE rank > 0 AND recorded_at <> ?`), s.ts(recordedAt))
 	return err
 }
 
 func (s *Store) Assets(ctx context.Context, q AssetQuery) ([]Asset, int, error) {
 	pageSize := q.PageSize
-	join, where := "", "WHERE (? = '' OR name LIKE ? OR symbol LIKE ?)"
+	like := s.like()
+	join, where := "", "WHERE (? = '' OR name "+like+" ? OR symbol "+like+" ?)"
 	pattern := "%" + q.Search + "%"
 	args := []any{q.Search, pattern, pattern}
 	if q.OnlyFavorites {
@@ -306,15 +232,15 @@ func (s *Store) Assets(ctx context.Context, q AssetQuery) ([]Asset, int, error) 
 	}
 	var total int
 	if err := s.db.QueryRowContext(ctx,
-		"SELECT COUNT(*) FROM assets "+join+" "+where, args...).Scan(&total); err != nil {
+		s.rb("SELECT COUNT(*) FROM assets "+join+" "+where), args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.db.QueryContext(ctx, `
+	rows, err := s.db.QueryContext(ctx, s.rb(`
 SELECT id, symbol, name, image, rank, price, market_cap, volume_24h, high_24h,
  low_24h, change_1h, change_24h, change_7d, last_updated, recorded_at, sparkline_7d
 FROM assets `+join+" "+where+`
 ORDER BY `+order+`
-LIMIT ? OFFSET ?`, append(args, pageSize, (q.Page-1)*pageSize)...)
+LIMIT ? OFFSET ?`), append(args, pageSize, (q.Page-1)*pageSize)...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -322,7 +248,8 @@ LIMIT ? OFFSET ?`, append(args, pageSize, (q.Page-1)*pageSize)...)
 	assets := make([]Asset, 0, pageSize)
 	for rows.Next() {
 		var asset Asset
-		var lastUpdated, recordedAt, sparkline string
+		var lastUpdated, recordedAt dbTime
+		var sparkline []byte
 		if err := rows.Scan(
 			&asset.ID, &asset.Symbol, &asset.Name, &asset.Image, &asset.Rank, &asset.Price,
 			&asset.MarketCap, &asset.Volume24h, &asset.High24h, &asset.Low24h,
@@ -330,9 +257,9 @@ LIMIT ? OFFSET ?`, append(args, pageSize, (q.Page-1)*pageSize)...)
 			&recordedAt, &sparkline); err != nil {
 			return nil, 0, err
 		}
-		asset.LastUpdated, _ = time.Parse(time.RFC3339Nano, lastUpdated)
-		asset.RecordedAt, _ = time.Parse(time.RFC3339Nano, recordedAt)
-		if err := json.Unmarshal([]byte(sparkline), &asset.SparklineIn7d); err != nil {
+		asset.LastUpdated = lastUpdated.Time
+		asset.RecordedAt = recordedAt.Time
+		if err := json.Unmarshal(sparkline, &asset.SparklineIn7d); err != nil {
 			return nil, 0, fmt.Errorf("leer sparkline %s: %w", asset.ID, err)
 		}
 		assets = append(assets, asset)
@@ -342,16 +269,14 @@ LIMIT ? OFFSET ?`, append(args, pageSize, (q.Page-1)*pageSize)...)
 
 func (s *Store) Summary(ctx context.Context) (Summary, error) {
 	var summary Summary
-	var updatedAt sql.NullString
+	var updatedAt dbTime
 	err := s.db.QueryRowContext(ctx, `
 SELECT COUNT(*), COALESCE(SUM(market_cap), 0), COALESCE(SUM(volume_24h), 0), MAX(recorded_at)
 FROM assets`).Scan(&summary.Assets, &summary.MarketCap, &summary.Volume24h, &updatedAt)
 	if err != nil {
 		return Summary{}, err
 	}
-	if updatedAt.Valid {
-		summary.UpdatedAt, _ = time.Parse(time.RFC3339Nano, updatedAt.String)
-	}
+	summary.UpdatedAt = updatedAt.Time
 	if summary.MarketCap > 0 {
 		var btc, eth float64
 		if err := s.db.QueryRowContext(ctx, `
@@ -367,30 +292,30 @@ FROM assets`).Scan(&btc, &eth); err != nil {
 }
 
 func (s *Store) History(ctx context.Context, assetID string, since time.Time) ([]PricePoint, error) {
-	rows, err := s.db.QueryContext(ctx, `
+	rows, err := s.db.QueryContext(ctx, s.rb(`
 SELECT recorded_at, price FROM price_history
-WHERE asset_id = ? AND recorded_at >= ? ORDER BY recorded_at`,
-		assetID, since.UTC().Format(time.RFC3339Nano))
+WHERE asset_id = ? AND recorded_at >= ? ORDER BY recorded_at`),
+		assetID, s.ts(since))
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	points := make([]PricePoint, 0)
 	for rows.Next() {
-		var recordedAt string
+		var recordedAt dbTime
 		var point PricePoint
 		if err := rows.Scan(&recordedAt, &point.Price); err != nil {
 			return nil, err
 		}
-		point.At, _ = time.Parse(time.RFC3339Nano, recordedAt)
+		point.At = recordedAt.Time
 		points = append(points, point)
 	}
 	return points, rows.Err()
 }
 
 func (s *Store) Events(ctx context.Context, limit int) ([]Event, error) {
-	rows, err := s.db.QueryContext(ctx, `
-SELECT id, level, event_type, message, created_at FROM events ORDER BY id DESC LIMIT ?`, limit)
+	rows, err := s.db.QueryContext(ctx, s.rb(`
+SELECT id, level, event_type, message, created_at FROM events ORDER BY id DESC LIMIT ?`), limit)
 	if err != nil {
 		return nil, err
 	}
@@ -398,19 +323,17 @@ SELECT id, level, event_type, message, created_at FROM events ORDER BY id DESC L
 	events := make([]Event, 0, limit)
 	for rows.Next() {
 		var event Event
-		var createdAt string
+		var createdAt dbTime
 		if err := rows.Scan(&event.ID, &event.Level, &event.Type, &event.Message, &createdAt); err != nil {
 			return nil, err
 		}
-		event.CreatedAt, _ = time.Parse(time.RFC3339Nano, createdAt)
+		event.CreatedAt = createdAt.Time
 		events = append(events, event)
 	}
 	return events, rows.Err()
 }
 
 func (s *Store) CleanupHistory(ctx context.Context, before time.Time) error {
-	_, err := s.db.ExecContext(ctx,
-		`DELETE FROM price_history WHERE recorded_at < ?`,
-		before.UTC().Format(time.RFC3339Nano))
+	_, err := s.db.ExecContext(ctx, s.rb(`DELETE FROM price_history WHERE recorded_at < ?`), s.ts(before))
 	return err
 }

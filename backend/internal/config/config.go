@@ -13,11 +13,15 @@ import (
 )
 
 type Config struct {
-	BindAddress        string
-	User               string
-	Password           string
-	CookieSecure       bool
-	DatabasePath       string
+	BindAddress  string
+	User         string
+	Password     string
+	CookieSecure bool
+	DatabasePath string
+	// DatabaseURL (postgres://…) activa Postgres; vacía, se usa SQLite en DatabasePath.
+	DatabaseURL        string
+	LogFormat          string
+	LogLevel           string
 	CoinGeckoAPIKey    string
 	CoinGeckoAPIBase   string
 	CoinGeckoMaxPages  int
@@ -56,6 +60,9 @@ func Load() (Config, error) {
 		Password:           env("APP_PASSWORD", ""),
 		CookieSecure:       strings.EqualFold(env("COOKIE_SECURE", "false"), "true"),
 		DatabasePath:       env("DATABASE_PATH", "../data/market.db"),
+		DatabaseURL:        env("DATABASE_URL", ""),
+		LogFormat:          strings.ToLower(env("LOG_FORMAT", "text")),
+		LogLevel:           strings.ToLower(env("LOG_LEVEL", "info")),
 		CoinGeckoAPIKey:    strings.TrimSpace(os.Getenv("COINGECKO_API_KEY")),
 		CoinGeckoAPIBase:   strings.TrimRight(env("COINGECKO_API_BASE", "https://pro-api.coingecko.com/api/v3"), "/"),
 		FrankfurterAPIBase: strings.TrimRight(env("FRANKFURTER_API_BASE", "https://api.frankfurter.dev/v1"), "/"),
@@ -116,10 +123,39 @@ func Load() (Config, error) {
 		}
 	}
 
+	if cfg.LogFormat != "text" && cfg.LogFormat != "json" {
+		return Config{}, fmt.Errorf("LOG_FORMAT debe ser text o json")
+	}
+	switch cfg.LogLevel {
+	case "debug", "info", "warn", "error":
+	default:
+		return Config{}, fmt.Errorf("LOG_LEVEL debe ser debug, info, warn o error")
+	}
+
+	if cfg.DatabaseURL != "" {
+		if !isPostgresURL(cfg.DatabaseURL) {
+			return Config{}, fmt.Errorf("DATABASE_URL debe empezar con postgres:// o postgresql://")
+		}
+		return cfg, nil
+	}
 	if err := os.MkdirAll(filepath.Dir(cfg.DatabasePath), 0700); err != nil {
 		return Config{}, fmt.Errorf("crear carpeta de base de datos: %w", err)
 	}
 	return cfg, nil
+}
+
+// DatabaseDSN es lo que recibe storage.Open: la URL de Postgres si está
+// configurada o, si no, la ruta del archivo SQLite.
+func (c Config) DatabaseDSN() string {
+	if c.DatabaseURL != "" {
+		return c.DatabaseURL
+	}
+	return c.DatabasePath
+}
+
+func isPostgresURL(value string) bool {
+	lower := strings.ToLower(value)
+	return strings.HasPrefix(lower, "postgres://") || strings.HasPrefix(lower, "postgresql://")
 }
 
 func env(key, fallback string) string {

@@ -11,12 +11,13 @@ del guaraní con fuente oficial (BCP) más las pizarras de las casas de cambio.
 | # | Decisión | Recomendación | Costo estimado |
 | --- | --- | --- | --- |
 | 1 | Plan del servicio web en Render | **Starter** (no se duerme; hoy el gratuito se apaga a los 15 min sin tráfico y deja de sincronizar) | ≈ US$ 7/mes (confirmar en render.com/pricing) |
-| 2 | Base de datos | **Postgres gestionado en Neon** (empieza gratis: 1 GB y 100 h de cómputo por mes; después pago por uso) | US$ 0 al inicio |
+| 2 | Base de datos | **Revisar (ver § 2, «Costo real de la base»).** Con sincronización cada 60 s la base nunca se duerme: Neon gratis se queda sin cómputo a mitad de mes. Opciones: Render Postgres `0.1c-256mb` o Neon Launch | Render ≈ US$ 6,30/mes · Neon Launch ≈ US$ 19/mes |
 | 3 | Login social | **Google y Facebook** con nuestras cuentas de desarrollador (ver § 5) | US$ 0 |
 | 4 | Correo transaccional | **Resend** (3.000 correos/mes gratis, 100 por día) | US$ 0 al inicio |
 | 5 | Dominio propio | Necesario para correo, Facebook y verificación de Google | ≈ US$ 10–40/año según dominio |
 
-Con 1 y 2 resueltos se puede activar `ALLOW_SIGNUP=true` en producción.
+Con 1 y 2 resueltos se puede activar `ALLOW_SIGNUP=true` en producción. El código de la fase 3 ya está
+listo: el deploy solo necesita `DATABASE_URL` y `LOG_FORMAT=json` en Render.
 
 ## 2. Infraestructura
 
@@ -32,9 +33,32 @@ Con 1 y 2 resueltos se puede activar `ALLOW_SIGNUP=true` en producción.
 | Opción | Pros | Contras |
 | --- | --- | --- |
 | A. Render Starter + disco persistente + SQLite | Mínimo cambio de código; disco a US$ 0,25/GB-mes | Con disco **no hay deploys sin corte** y el servicio queda limitado a una instancia; backups a cargo nuestro |
-| **B. Render Starter + Neon Postgres (recomendada)** | Deploys sin corte, backups y ramas de base para pruebas, escala a más instancias; free tier generoso | Migrar el almacenamiento de SQLite a Postgres (una tanda de trabajo) |
-| C. Render Starter + Render Postgres | Todo en un proveedor | La base gratuita de Render vence a los 30 días; el plan pago tiene costo fijo desde el día uno |
+| B. Render Starter + Neon Postgres | Deploys sin corte, backups y ramas de base para pruebas, escala a más instancias | Con sincronización cada 60 s el plan gratuito no alcanza (≈ US$ 19/mes en Launch, ver abajo). Migrar el almacenamiento de SQLite a Postgres (una tanda de trabajo) |
+| **C. Render Starter + Render Postgres (recomendada desde el 19/12/2026)** | Todo en un proveedor y en la misma red; deploys sin corte; `0.1c-256mb` a US$ 6/mes | La base gratuita vence a los 30 días; el plan pago tiene costo fijo desde el día uno; sin ramas de base |
 | D. Supabase Postgres | Incluye auth y almacenamiento | El plan gratuito pausa el proyecto tras una semana con poca actividad; 500 MB |
+
+### Costo real de la base (verificado el 19/12/2026)
+
+Al implementar la fase 3 revisamos los números contra las páginas oficiales:
+
+- **Neon Free:** 100 CU-hora por proyecto y por mes; la base se suspende tras 5 min de inactividad y esto
+  no se puede desactivar; si se agotan las horas, la base queda suspendida hasta el mes siguiente
+  ([límites](https://neon.com/docs/introduction/free-plan)). Nuestros workers escriben cada 60 s, así que la
+  base no se suspende nunca: 0,25 CU × 730 h ≈ **182 CU-hora por mes**, casi el doble del cupo. Se cortaría
+  hacia el día 16.
+- **Neon Launch:** US$ 0,106 por CU-hora y US$ 0,35 por GB-mes, sin mínimo
+  ([precios](https://neon.com/pricing)) → 182 × 0,106 ≈ **US$ 19/mes** más almacenamiento.
+- **Render Postgres:** plan `0.1c-256mb` a **US$ 6/mes** más US$ 0,30 por GB ([precios](https://render.com/pricing)).
+  Misma región que el servicio web (red privada, sin salir a internet). La base gratuita de Render vence a
+  los 30 días, así que no sirve para producción.
+- **Neon pooler:** usa PgBouncer en modo transacción y **no admite advisory locks de sesión**; los workers
+  y las migraciones tienen que usar la conexión directa (sin `-pooler`)
+  ([pooling](https://neon.com/docs/connect/connection-pooling)).
+
+**Nueva recomendación:** Render Starter (US$ 7) + Render Postgres `0.1c-256mb` (≈ US$ 6,30 con 1 GB) ≈
+**US$ 13,30/mes**, todo en un proveedor. Neon queda como alternativa si preferimos ramas de base para
+pruebas (US$ 19/mes) o si bajamos la frecuencia de sincronización. El código no depende del proveedor:
+solo cambia `DATABASE_URL`.
 
 ### Estructura del servicio (opción B)
 
@@ -52,12 +76,22 @@ Con 1 y 2 resueltos se puede activar `ALLOW_SIGNUP=true` en producción.
 ```
 
 - **Un solo binario** sigue siendo lo correcto para nuestro tamaño. Los workers usan un *advisory lock*
-  de Postgres para que, si un día corren dos instancias, solo una sincronice.
-- **Sesiones en la base** (hoy viven en memoria y se pierden al reiniciar).
-- **Migraciones versionadas** embebidas en el binario (`goose` o propias), corridas al arrancar.
-- **Desarrollo local:** Postgres en Docker (`docker compose up db`) o una rama de Neon por desarrollador.
-- **Observabilidad:** logs estructurados (`log/slog`), `/healthz` con estado de cada worker y alertas de
-  Render por caída.
+  de Postgres para que, si un día corren dos instancias, solo una sincronice. *Hecho.*
+- **Sesiones en la base** (solo el hash del token), sobreviven a reinicios y deploys. *Hecho.*
+- **Migraciones versionadas** propias, embebidas en el binario y corridas al arrancar. *Hecho.*
+- **Desarrollo local:** SQLite por defecto o Postgres en Docker (`docker compose up -d db`). *Hecho.*
+- **Observabilidad:** logs estructurados (`log/slog`), `/healthz` con la base y el rol de los workers. *Hecho*;
+  falta configurar las alertas de Render por caída al desplegar.
+
+**Implementado (19/12/2026, rama `ken`):** `backend/internal/storage` habla con Postgres (pgx) o SQLite según
+`DATABASE_URL`. Las mismas consultas sirven para los dos motores (marcadores `?` adaptados a `$n`, horas en
+`timestamptz` o texto RFC 3339 recortadas a microsegundos, `ILIKE` en Postgres). Migraciones en
+`storage/migrations/{postgres,sqlite}/` con el esquema completo de § 3; las tablas de alertas, identidades y
+cartera ya existen aunque todavía no tengan pantallas. El índice de miedo y codicia se guarda en
+`indicators`. Probado contra Postgres 16 local: las pruebas de `storage` pasan en los dos motores, dos
+instancias arrancan a la vez sin chocar en las migraciones, solo una toma los workers, la otra lo toma a
+los 30 s si la primera se cae o pierde la conexión, y una sesión iniciada en una instancia vale en la otra.
+**Sin desplegar:** `render.yaml` sigue igual hasta que decidas la base (§ 1, decisión 2).
 
 ## 3. Base de datos (esquema propuesto)
 
@@ -183,7 +217,7 @@ al cambiar de pestaña y al abrir el detalle de un activo. Todo se apaga con `pr
 | --- | --- | --- |
 | 1 · Hecho | Diseño «Claro mercado», favoritos, cuentas con correo, miedo y codicia | — |
 | 2 · Hecho | Desplazamiento suave y animaciones; guaraní oficial (BCP) y casas de cambio | — |
-| 3 | Migración a Postgres, sesiones en base, deploy en Render Starter + Neon | Decisiones 1 y 2 |
+| 3 · Código hecho | Migración a Postgres, sesiones en base, workers con lock, slog. Falta el deploy (Render Starter + base gestionada) | Decisiones 1 y 2 |
 | 4 | Login con Google y Facebook; páginas legales; correo de verificación y recuperación | 3, decisiones 3, 4 y 5 |
 | 5 | Historial y gráficos por rango (CoinGecko `market_chart`), precios en ₲ | 3 (y plan CoinGecko) |
 | 6 | Alertas (correo y Web Push; luego Telegram y WhatsApp) | 3, 4 |
@@ -195,6 +229,8 @@ al cambiar de pestaña y al abrir el detalle de un activo. Todo se apaga con `pr
 - DolarPy: <https://github.com/melizeche/dolarpy> · Volpe: <https://github.com/aVolpe/cotizacion>
 - CriptoYa: <https://criptoya.com/api>
 - CoinGecko, planes: <https://www.coingecko.com/en/api/pricing>
+- Render, precios de Postgres y discos: <https://render.com/pricing>
+- Neon, pooler: <https://neon.com/docs/connect/connection-pooling> · Neon, precios: <https://neon.com/pricing>
 - Render: <https://render.com/docs/free>, <https://render.com/docs/disks>,
   <https://render.com/changelog/free-postgresql-instances-now-expire-after-30-days-previously-90>
 - Neon, plan gratuito: <https://neon.com/faqs/free-plan-limits-and-quotas> · Supabase, pausa:

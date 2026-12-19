@@ -1,7 +1,7 @@
 # Agente Hadoken
 
 Dashboard web de cotizaciones y métricas de mercado, con Angular en el frontend,
-Go en el backend y SQLite para eventos y series locales.
+Go en el backend y Postgres (producción) o SQLite (desarrollo local) para cuentas, sesiones y series.
 
 ## Diseño
 
@@ -10,7 +10,8 @@ componentes base, formato de números y checklist para cada PR de UI. Es obligat
 
 ## Stack
 
-- **Backend:** Go 1.24+, servidor HTTP REST, autenticación por cookie (bcrypt), almacenamiento SQLite
+- **Backend:** Go 1.24+, servidor HTTP REST, autenticación por cookie (bcrypt) con sesiones en la base,
+  Postgres (pgx) o SQLite (modernc, sin CGO) con migraciones versionadas embebidas, logs con `log/slog`
 - **Frontend:** Angular 22 (zoneless), SCSS con tokens de diseño, fuentes Inter y Space Grotesk servidas localmente, gráficos SVG
 - **APIs de mercado:** CoinGecko (cripto, primario), Binance (cripto, respaldo automático), Frankfurter v1
   (BCE) y v2 (BCP, guaraní oficial), DolarPy, Cotizaciones Volpe y CriptoYa (casas de cambio y dólar cripto
@@ -40,14 +41,14 @@ componentes base, formato de números y checklist para cada PR de UI. Es obligat
   funcionando y es la única que ve el registro de eventos. Todavía no hay verificación de correo ni
   recuperación de contraseña (requieren un proveedor de correo).
 - En Render (plan free) la base SQLite se borra en cada deploy: por eso `render.yaml` deja
-  `ALLOW_SIGNUP=false` hasta contar con disco persistente o una base gestionada.
+  `ALLOW_SIGNUP=false` hasta pasar a Postgres gestionado (`DATABASE_URL`).
 - Los datos son informativos: no son asesoramiento financiero.
 
 ## API
 
 | Ruta | Acceso | Qué hace |
 | --- | --- | --- |
-| `GET /healthz` | público | salud |
+| `GET /healthz` | público | salud: 200 si la base responde (503 si no), motor y rol de los workers (`leader` o `standby`) |
 | `POST /api/v1/login`, `GET /api/v1/session`, `POST /api/v1/logout` | público | sesión |
 | `GET /api/v1/config`, `POST /api/v1/register` | público | registro (si `ALLOW_SIGNUP=true`) |
 | `GET /api/v1/favorites`, `PUT/DELETE /api/v1/favorites/{id}` | sesión | favoritos |
@@ -63,6 +64,30 @@ componentes base, formato de números y checklist para cada PR de UI. Es obligat
 
 - Go 1.24 o superior
 - Node.js 24.15+ (o 22.22.3+) y npm — lo exige Angular CLI 22
+
+## Base de datos
+
+El backend elige el motor por configuración:
+
+- **SQLite** (por defecto): `DATABASE_URL` vacía y el archivo en `DATABASE_PATH`. No hace falta instalar
+  nada; sirve para desarrollo y pruebas.
+- **Postgres**: `DATABASE_URL=postgres://…`. Es el motor de producción. En local:
+  `docker compose up -d db` y `DATABASE_URL=postgres://hadouken:hadouken@127.0.0.1:5432/hadouken?sslmode=disable`.
+
+Al arrancar se aplican las migraciones pendientes de `backend/internal/storage/migrations/<motor>/`
+(archivos `NNNN_nombre.sql`, embebidos en el binario y registrados en `schema_migrations`). En Postgres
+corren en una transacción con un advisory lock, así dos instancias que arrancan juntas no chocan. Para
+cambiar el esquema agregá un archivo nuevo en las dos carpetas; nunca edites uno ya aplicado.
+
+- **Sesiones:** se guardan en la tabla `sessions` (solo el hash SHA-256 del token), así sobreviven a
+  reinicios y deploys y las comparten varias instancias. Las vencidas se borran una vez por día.
+- **Workers:** las sincronizaciones corren en la instancia que tiene el advisory lock
+  `hadouken:workers`; si hay otra, queda en espera y lo reintenta cada 30 s. Con SQLite siempre corren.
+- **Neon:** usá la cadena de conexión **directa** (sin `-pooler`). El pooler de Neon trabaja en modo
+  transacción y no admite advisory locks de sesión, que usan los workers.
+- **Pruebas contra Postgres:** `TEST_DATABASE_URL=postgres://…/hadouken_test?sslmode=disable go test ./...`
+  corre las pruebas de `storage` en Postgres (cada una en un esquema propio que se borra al final). Sin
+  la variable corren en SQLite.
 
 ## Configuración local
 
@@ -112,10 +137,14 @@ El endpoint de salud es `/healthz`.
 
 El plan Free sirve para probar, pero el servicio se suspende tras 15 minutos
 sin tráfico y su sistema de archivos es efímero; el historial SQLite puede
-perderse al suspender, reiniciar o volver a desplegar. Para conservarlo, usá
-un plan pago con disco persistente montado en `/app/data`.
+perderse al suspender, reiniciar o volver a desplegar. Para conservarlo,
+configurá `DATABASE_URL` con un Postgres gestionado (ver `docs/PLAN.md` § 2) y
+`LOG_FORMAT=json`.
 
 ## Registro
 
-SQLite conserva eventos de autenticación, sincronización, cotizaciones y pares FX.
-Las API keys, contraseñas y cookies nunca se registran.
+- La tabla `events` conserva eventos de autenticación, sincronización, cotizaciones y pares FX (la ve el
+  administrador).
+- Los logs del proceso salen por stdout con `log/slog`: una línea por pedido a `/api/` (método, ruta sin
+  query string, estado y duración) y los eventos de los workers. `LOG_FORMAT=json` para producción.
+- Las API keys, contraseñas, cookies y tokens nunca se registran.

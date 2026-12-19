@@ -2,20 +2,9 @@ package storage
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 	"time"
 )
-
-func openTestStore(t *testing.T) *Store {
-	t.Helper()
-	store, err := Open(filepath.Join(t.TempDir(), "market.db"))
-	if err != nil {
-		t.Fatalf("Open() error = %v", err)
-	}
-	t.Cleanup(func() { store.Close() })
-	return store
-}
 
 func TestMergeFallbackAssetsUpdatesExistingSymbol(t *testing.T) {
 	ctx := context.Background()

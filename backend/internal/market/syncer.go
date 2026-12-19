@@ -3,6 +3,7 @@ package market
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -27,7 +28,17 @@ type Status struct {
 	BCPError        string                  `json:"bcp_error,omitempty"`
 	ExchangeSources map[string]SourceStatus `json:"exchange_sources"`
 	ExchangeMinutes int                     `json:"exchange_refresh_minutes"`
+	// WorkerRole es "leader" si esta instancia sincroniza o "standby" si otra
+	// tiene el lock de los workers (solo pasa con Postgres y varias instancias).
+	WorkerRole string `json:"worker_role"`
 }
+
+// workerLockName identifica el advisory lock de los workers en Postgres.
+const workerLockName = "hadouken:workers"
+
+// lockRetry es cada cuánto una instancia en espera reintenta tomar el lock y
+// cada cuánto el líder confirma que lo sigue teniendo.
+var lockRetry = 30 * time.Second
 
 // SourceStatus es el estado de la última lectura de una fuente de casas de cambio.
 type SourceStatus struct {
@@ -76,6 +87,7 @@ func NewSyncer(store *storage.Store, cfg config.Config) *Syncer {
 			RefreshSeconds:      int(cfg.MarketRefresh.Seconds()),
 			ExchangeSources:     map[string]SourceStatus{},
 			ExchangeMinutes:     int(cfg.ExchangeRefresh.Minutes()),
+			WorkerRole:          "standby",
 		},
 	}
 }
@@ -91,11 +103,83 @@ func (s *Syncer) Status() Status {
 	return status
 }
 
+// Start lanza las sincronizaciones en segundo plano. Antes toma el lock de los
+// workers: si otra instancia lo tiene, esta queda en espera y reintenta, así
+// nunca sincronizan dos a la vez.
 func (s *Syncer) Start(ctx context.Context) {
+	go s.lead(ctx)
+}
+
+func (s *Syncer) lead(ctx context.Context) {
+	waiting := false // para avisar una sola vez que se queda en espera
+	for {
+		lock, ok, err := s.store.TryWorkerLock(ctx, workerLockName)
+		switch {
+		case err != nil && ctx.Err() == nil:
+			slog.Warn("no se pudo tomar el lock de los workers", "error", err)
+		case ok:
+			waiting = false
+			s.setRole("leader")
+			slog.Info("esta instancia corre las sincronizaciones")
+			s.runAsLeader(ctx, lock)
+			lock.Release()
+			if ctx.Err() != nil {
+				return
+			}
+			slog.Warn("se perdió el lock de los workers; se reintenta")
+		default:
+			if ctx.Err() == nil && !waiting {
+				slog.Info("otra instancia corre las sincronizaciones; esta queda en espera")
+				waiting = true
+			}
+		}
+		s.setRole("standby")
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(lockRetry):
+		}
+	}
+}
+
+func (s *Syncer) setRole(role string) {
+	s.mu.Lock()
+	s.status.WorkerRole = role
+	s.mu.Unlock()
+}
+
+// runAsLeader corre los workers hasta que se cierra el servidor o se pierde el lock.
+func (s *Syncer) runAsLeader(ctx context.Context, lock *storage.WorkerLock) {
+	workCtx, cancel := context.WithCancel(ctx)
+	var wg sync.WaitGroup
+	s.runWorkers(workCtx, &wg)
+	check := time.NewTicker(lockRetry)
+	defer check.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			cancel()
+			wg.Wait()
+			return
+		case <-check.C:
+			checkCtx, checkCancel := context.WithTimeout(ctx, 10*time.Second)
+			err := lock.Check(checkCtx)
+			checkCancel()
+			if err != nil && ctx.Err() == nil {
+				slog.Error("el lock de los workers no responde", "error", err)
+				cancel()
+				wg.Wait()
+				return
+			}
+		}
+	}
+}
+
+func (s *Syncer) runWorkers(ctx context.Context, wg *sync.WaitGroup) {
 	if removed, err := s.store.RemoveFallbackDuplicates(ctx); err != nil {
-		_ = s.store.Log(ctx, "error", "duplicate_cleanup_failed", "No se pudieron depurar activos duplicados")
+		s.event(ctx, "error", "duplicate_cleanup_failed", "No se pudieron depurar activos duplicados")
 	} else if removed > 0 {
-		_ = s.store.Log(ctx, "info", "duplicate_cleanup", fmt.Sprintf("Se depuraron %d activos duplicados del respaldo Binance", removed))
+		s.event(ctx, "info", "duplicate_cleanup", fmt.Sprintf("Se depuraron %d activos duplicados del respaldo Binance", removed))
 	}
 
 	marketTicker := time.NewTicker(s.cfg.MarketRefresh)
@@ -105,12 +189,14 @@ func (s *Syncer) Start(ctx context.Context) {
 	// El BCP publica una vez por día hábil; se consulta cada 6 h para tomarlo temprano.
 	bcpTicker := time.NewTicker(6 * time.Hour)
 	exchangeTicker := time.NewTicker(s.cfg.ExchangeRefresh)
+	wg.Add(2)
 	go func() {
+		defer wg.Done()
 		// Guaraní en su propia goroutine: no espera a CoinGecko ni lo demora.
-		s.syncBCP(ctx)
-		s.syncExchanges(ctx)
 		defer bcpTicker.Stop()
 		defer exchangeTicker.Stop()
+		s.syncBCP(ctx)
+		s.syncExchanges(ctx)
 		for {
 			select {
 			case <-ctx.Done():
@@ -123,15 +209,17 @@ func (s *Syncer) Start(ctx context.Context) {
 		}
 	}()
 	go func() {
+		defer wg.Done()
+		defer indicatorTicker.Stop()
+		defer marketTicker.Stop()
+		defer fxTicker.Stop()
+		defer cleanupTicker.Stop()
 		// La primera sincronización corre en segundo plano para que el servidor
 		// HTTP (y el health check) respondan de inmediato al arrancar.
 		s.syncFX(ctx)
 		s.syncFearGreed(ctx)
 		s.syncMarkets(ctx)
-		defer indicatorTicker.Stop()
-		defer marketTicker.Stop()
-		defer fxTicker.Stop()
-		defer cleanupTicker.Stop()
+		s.cleanup(ctx)
 		for {
 			select {
 			case <-ctx.Done():
@@ -143,15 +231,43 @@ func (s *Syncer) Start(ctx context.Context) {
 			case <-indicatorTicker.C:
 				s.syncFearGreed(ctx)
 			case <-cleanupTicker.C:
-				if err := s.store.CleanupHistory(ctx, time.Now().Add(-s.cfg.HistoryRetention)); err != nil {
-					_ = s.store.Log(ctx, "error", "history_cleanup_failed", "No se pudo limpiar el historial local")
-				}
-				if err := s.store.CleanupExchangeQuotes(ctx, time.Now().AddDate(-1, 0, 0)); err != nil {
-					_ = s.store.Log(ctx, "error", "exchange_cleanup_failed", "No se pudo limpiar el historial de casas de cambio")
-				}
+				s.cleanup(ctx)
 			}
 		}
 	}()
+}
+
+func (s *Syncer) cleanup(ctx context.Context) {
+	if err := s.store.CleanupHistory(ctx, time.Now().Add(-s.cfg.HistoryRetention)); err != nil {
+		s.event(ctx, "error", "history_cleanup_failed", "No se pudo limpiar el historial local")
+	}
+	if err := s.store.CleanupExchangeQuotes(ctx, time.Now().AddDate(-1, 0, 0)); err != nil {
+		s.event(ctx, "error", "exchange_cleanup_failed", "No se pudo limpiar el historial de casas de cambio")
+	}
+	if removed, err := s.store.CleanupSessions(ctx, time.Now()); err != nil {
+		s.event(ctx, "error", "session_cleanup_failed", "No se pudieron borrar las sesiones vencidas")
+	} else if removed > 0 {
+		slog.Info("sesiones vencidas borradas", "cantidad", removed)
+	}
+}
+
+// event deja constancia en el log estructurado y en la tabla events (que ve
+// el administrador en la web).
+func (s *Syncer) event(ctx context.Context, level, eventType, message string) {
+	slogLevel := slog.LevelInfo
+	switch level {
+	case "warning":
+		slogLevel = slog.LevelWarn
+	case "error":
+		slogLevel = slog.LevelError
+	}
+	slog.Log(ctx, slogLevel, message, "event", eventType)
+	if ctx.Err() != nil {
+		return
+	}
+	if err := s.store.Log(ctx, level, eventType, message); err != nil {
+		slog.Warn("no se pudo guardar el evento", "event", eventType, "error", err)
+	}
 }
 
 func (s *Syncer) syncMarkets(parent context.Context) {
@@ -171,19 +287,19 @@ func (s *Syncer) syncMarkets(parent context.Context) {
 	total, complete, err := s.fetchMarketPages(ctx, now)
 	if err == nil && total > 0 {
 		if clearErr := s.store.ClearStaleRanks(ctx, now); clearErr != nil {
-			_ = s.store.Log(ctx, "warning", "rank_cleanup_failed", "No se pudieron depurar rankings viejos")
+			s.event(ctx, "warning", "rank_cleanup_failed", "No se pudieron depurar rankings viejos")
 		}
 	}
 	if err != nil && total > 0 {
 		// Algunas páginas se guardaron antes del error (típicamente HTTP 429):
 		// se conserva lo obtenido en vez de mezclarlo con otra fuente.
-		_ = s.store.Log(ctx, "warning", "coingecko_partial", fmt.Sprintf("CoinGecko interrumpido tras %d activos: %s", total, err.Error()))
+		s.event(ctx, "warning", "coingecko_partial", fmt.Sprintf("CoinGecko interrumpido tras %d activos: %s", total, err.Error()))
 		err = nil
 		complete = false
 	}
 	if err != nil {
 		// Fallback a Binance si CoinGecko falla por completo
-		_ = s.store.Log(ctx, "warning", "coingecko_failed", fmt.Sprintf("CoinGecko falló: %s. Intentando Binance...", err.Error()))
+		s.event(ctx, "warning", "coingecko_failed", fmt.Sprintf("CoinGecko falló: %s. Intentando Binance...", err.Error()))
 		source = "Binance"
 		total, complete, err = s.fetchBinanceMarkets(ctx, now)
 	}
@@ -192,7 +308,7 @@ func (s *Syncer) syncMarkets(parent context.Context) {
 		s.status.MarketError = err.Error()
 		s.status.MarketAssets = total
 		s.mu.Unlock()
-		_ = s.store.Log(ctx, "error", "market_sync_failed", fmt.Sprintf("Sincronización cripto fallida (todas las APIs): %s", err.Error()))
+		s.event(ctx, "error", "market_sync_failed", fmt.Sprintf("Sincronización cripto fallida (todas las APIs): %s", err.Error()))
 		return
 	}
 	s.mu.Lock()
@@ -205,7 +321,7 @@ func (s *Syncer) syncMarkets(parent context.Context) {
 	if !complete {
 		message += " (alcanzó el límite de páginas configurado)"
 	}
-	_ = s.store.Log(ctx, "info", "market_sync_completed", message)
+	s.event(ctx, "info", "market_sync_completed", message)
 }
 
 func (s *Syncer) fetchMarketPages(ctx context.Context, recordedAt time.Time) (int, bool, error) {
@@ -254,14 +370,14 @@ func (s *Syncer) syncFX(parent context.Context) {
 		s.mu.Lock()
 		s.status.FXError = err.Error()
 		s.mu.Unlock()
-		_ = s.store.Log(ctx, "error", "fx_sync_failed", err.Error())
+		s.event(ctx, "error", "fx_sync_failed", err.Error())
 		return
 	}
 	if err := s.store.SaveFX(ctx, response); err != nil {
 		s.mu.Lock()
 		s.status.FXError = "No se pudieron guardar los tipos de cambio"
 		s.mu.Unlock()
-		_ = s.store.Log(ctx, "error", "fx_storage_failed", "No se pudieron guardar los tipos de cambio")
+		s.event(ctx, "error", "fx_storage_failed", "No se pudieron guardar los tipos de cambio")
 		return
 	}
 	now := time.Now().UTC()
@@ -269,7 +385,7 @@ func (s *Syncer) syncFX(parent context.Context) {
 	s.status.FXLastSuccess = &now
 	s.status.FXError = ""
 	s.mu.Unlock()
-	_ = s.store.Log(ctx, "info", "fx_sync_completed", fmt.Sprintf("Tipos de cambio diarios actualizados para %d monedas", len(response)))
+	s.event(ctx, "info", "fx_sync_completed", fmt.Sprintf("Tipos de cambio diarios actualizados para %d monedas", len(response)))
 }
 
 func (s *Syncer) syncFearGreed(parent context.Context) {
@@ -277,12 +393,22 @@ func (s *Syncer) syncFearGreed(parent context.Context) {
 	defer cancel()
 	value, err := s.fearGreed.Latest(ctx)
 	if err != nil {
-		_ = s.store.Log(ctx, "warning", "fear_greed_failed", err.Error())
+		s.event(ctx, "warning", "fear_greed_failed", err.Error())
 		return
 	}
 	s.mu.Lock()
 	s.status.FearGreed = &value
 	s.mu.Unlock()
+	updated := value.UpdatedAt
+	if updated.IsZero() {
+		updated = time.Now()
+	}
+	if err := s.store.SaveIndicator(ctx, storage.Indicator{
+		Name: "fear_greed", Date: updated.UTC().Format("2006-01-02"), Value: float64(value.Value),
+		Label: value.Classification, Source: value.Source, UpdatedAt: time.Now(),
+	}); err != nil {
+		s.event(ctx, "warning", "indicator_storage_failed", "No se pudo guardar el índice de miedo y codicia")
+	}
 }
 
 // BCPHistoryDays es cuánto histórico del BCP se carga la primera vez.
@@ -303,7 +429,7 @@ func (s *Syncer) syncBCP(parent context.Context) {
 		s.mu.Lock()
 		s.status.BCPError = err.Error()
 		s.mu.Unlock()
-		_ = s.store.Log(ctx, "error", "bcp_sync_failed", "Guaraní BCP: "+err.Error())
+		s.event(ctx, "error", "bcp_sync_failed", "Guaraní BCP: "+err.Error())
 		return
 	}
 	now := time.Now().UTC()
@@ -315,7 +441,7 @@ func (s *Syncer) syncBCP(parent context.Context) {
 	if from != "" {
 		message += " (con histórico desde " + from + ")"
 	}
-	_ = s.store.Log(ctx, "info", "bcp_sync_completed", message)
+	s.event(ctx, "info", "bcp_sync_completed", message)
 }
 
 // syncExchanges lee las tres fuentes de casas de cambio. Cada una falla por
@@ -368,6 +494,6 @@ func (s *Syncer) syncExchangeSource(parent context.Context, source string, fetch
 	s.status.ExchangeSources[source] = status
 	s.mu.Unlock()
 	if err != nil {
-		_ = s.store.Log(ctx, "warning", "exchange_sync_failed", sourceNames[source]+": "+err.Error())
+		s.event(ctx, "warning", "exchange_sync_failed", sourceNames[source]+": "+err.Error())
 	}
 }

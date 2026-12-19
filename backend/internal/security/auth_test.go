@@ -59,3 +59,39 @@ func TestRegisterValidation(t *testing.T) {
 		t.Fatalf("short password error = %v", err)
 	}
 }
+
+func TestSesionSobreviveAlReinicio(t *testing.T) {
+	store, err := storage.Open(filepath.Join(t.TempDir(), "auth.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { store.Close() })
+	first, err := New("JOS", "clave-local-de-prueba", false, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest("POST", "/api/v1/login", nil)
+	if err := first.Login(rec, req, "JOS", "clave-local-de-prueba"); err != nil {
+		t.Fatalf("Login() error = %v", err)
+	}
+	cookies := rec.Result().Cookies()
+	if len(cookies) != 1 {
+		t.Fatalf("cookies = %d", len(cookies))
+	}
+
+	// Un Auth nuevo sobre la misma base simula un reinicio o una segunda instancia.
+	second, err := New("JOS", "clave-local-de-prueba", false, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	withCookie := httptest.NewRequest("GET", "/api/v1/session", nil)
+	withCookie.AddCookie(cookies[0])
+	if user, ok := second.User(withCookie); !ok || user != "JOS" {
+		t.Fatalf("User() tras reinicio = %q, %v", user, ok)
+	}
+	second.Logout(httptest.NewRecorder(), withCookie)
+	if _, ok := first.User(withCookie); ok {
+		t.Fatal("la sesión cerrada en una instancia sigue abierta en la otra")
+	}
+}

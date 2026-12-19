@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -18,20 +18,30 @@ import (
 )
 
 func main() {
+	if err := run(); err != nil {
+		slog.Error("el servidor se detuvo", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
 	cfg, err := config.Load()
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
+	slog.SetDefault(newLogger(cfg))
 
-	store, err := storage.Open(cfg.DatabasePath)
+	store, err := storage.Open(cfg.DatabaseDSN())
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	defer store.Close()
+	version, _ := store.SchemaVersion(context.Background())
+	slog.Info("base de datos lista", "motor", store.Dialect(), "migracion", version)
 
 	auth, err := security.New(cfg.User, cfg.Password, cfg.CookieSecure, store)
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 
 	syncer := market.NewSyncer(store, cfg)
@@ -46,6 +56,7 @@ func main() {
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       60 * time.Second,
+		ErrorLog:          slog.NewLogLogger(slog.Default().Handler(), slog.LevelWarn),
 	}
 
 	go func() {
@@ -53,12 +64,23 @@ func main() {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if err := server.Shutdown(shutdownCtx); err != nil {
-			log.Printf("server shutdown: %v", err)
+			slog.Error("cierre del servidor", "error", err)
 		}
 	}()
 
-	log.Printf("Agente Hadoken escuchando en %s", cfg.BindAddress)
+	slog.Info("Hadouken escuchando", "addr", cfg.BindAddress)
 	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		log.Fatal(err)
+		return err
 	}
+	return nil
+}
+
+func newLogger(cfg config.Config) *slog.Logger {
+	var level slog.Level
+	_ = level.UnmarshalText([]byte(cfg.LogLevel))
+	options := &slog.HandlerOptions{Level: level}
+	if cfg.LogFormat == "json" {
+		return slog.New(slog.NewJSONHandler(os.Stdout, options))
+	}
+	return slog.New(slog.NewTextHandler(os.Stdout, options))
 }

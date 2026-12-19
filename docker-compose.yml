@@ -1,0 +1,23 @@
+# Postgres local para desarrollo (fase 3). Levantalo con:
+#   docker compose up -d db
+# y en .env poné:
+#   DATABASE_URL=postgres://hadouken:hadouken@127.0.0.1:5432/hadouken?sslmode=disable
+# Es solo para tu máquina: la clave de acá no se usa en ningún otro lado.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: hadouken
+      POSTGRES_PASSWORD: hadouken
+      POSTGRES_DB: hadouken
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - hadouken-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hadouken"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+volumes:
+  hadouken-db:

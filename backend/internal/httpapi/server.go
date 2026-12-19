@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"os"
 	"strconv"
@@ -46,11 +47,26 @@ func New(store *storage.Store, auth *security.Auth, syncer *market.Syncer, allow
 	mux.Handle("GET /api/v1/exchanges", api.requireAuth(http.HandlerFunc(api.exchanges)))
 	mux.Handle("GET /api/v1/events", api.requireAuth(http.HandlerFunc(api.events)))
 	mux.Handle("/", api.static())
-	return securityHeaders(mux)
+	return requestLog(securityHeaders(mux))
 }
 
+// health responde a Render: 200 si la base contesta, 503 si no. Incluye el
+// motor y el rol de los workers de esta instancia (líder o en espera).
 func (a *API) health(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	defer cancel()
+	body := map[string]string{
+		"status":   "ok",
+		"database": string(a.store.Dialect()),
+		"workers":  a.syncer.Status().WorkerRole,
+	}
+	if err := a.store.Ping(ctx); err != nil {
+		slog.Error("health: la base no responde", "error", err)
+		body["status"] = "degraded"
+		writeJSON(w, http.StatusServiceUnavailable, body)
+		return
+	}
+	writeJSON(w, http.StatusOK, body)
 }
 
 func (a *API) login(w http.ResponseWriter, r *http.Request) {
@@ -426,6 +442,36 @@ func queryInt(r *http.Request, key string, fallback, min, max int) int {
 
 func contextWithTimeout(r *http.Request) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(r.Context(), 10*time.Second)
+}
+
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (r *statusRecorder) WriteHeader(status int) {
+	r.status = status
+	r.ResponseWriter.WriteHeader(status)
+}
+
+// requestLog deja una línea por pedido a la API (sin query string, que puede
+// traer búsquedas) con estado y duración. Los estáticos y /healthz no se anotan.
+func requestLog(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/api/") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		start := time.Now()
+		recorder := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		next.ServeHTTP(recorder, r)
+		level := slog.LevelInfo
+		if recorder.status >= 500 {
+			level = slog.LevelError
+		}
+		slog.Log(r.Context(), level, "http", "method", r.Method, "path", r.URL.Path,
+			"status", recorder.status, "ms", time.Since(start).Milliseconds())
+	})
 }
 
 func securityHeaders(next http.Handler) http.Handler {

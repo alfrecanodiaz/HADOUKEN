@@ -26,3 +26,27 @@ func TestLoadBindsToPlatformPort(t *testing.T) {
 		t.Fatalf("BindAddress = %q, want %q", cfg.BindAddress, ":10000")
 	}
 }
+
+func TestLoadDatabaseURL(t *testing.T) {
+	t.Setenv("APP_PASSWORD", "test-only-password-1234")
+	t.Setenv("APP_BIND_ADDR", "127.0.0.1:8080")
+	t.Setenv("PORT", "")
+	t.Setenv("DATABASE_PATH", filepath.Join(t.TempDir(), "market.db"))
+
+	t.Setenv("DATABASE_URL", "")
+	cfg, err := Load()
+	if err != nil || cfg.DatabaseDSN() != cfg.DatabasePath {
+		t.Fatalf("sin DATABASE_URL: DSN = %q, err = %v", cfg.DatabaseDSN(), err)
+	}
+
+	t.Setenv("DATABASE_URL", "postgres://hadouken@127.0.0.1:5432/hadouken?sslmode=disable")
+	cfg, err = Load()
+	if err != nil || cfg.DatabaseDSN() != cfg.DatabaseURL {
+		t.Fatalf("con DATABASE_URL: DSN = %q, err = %v", cfg.DatabaseDSN(), err)
+	}
+
+	t.Setenv("DATABASE_URL", "mysql://algo")
+	if _, err := Load(); err == nil {
+		t.Fatal("DATABASE_URL que no es Postgres debería fallar")
+	}
+}
