@@ -1,0 +1,22 @@
+# Registro de decisiones · Hadouken
+
+Decisiones de producto, infraestructura y forma de trabajo que no se deducen del código. Una entrada por
+decisión, la más nueva arriba. Si una decisión cambia, no se borra: se agrega una entrada nueva que la
+reemplaza y se marca la anterior como «Reemplazada».
+
+El detalle técnico y de costos está en [`PLAN.md`](PLAN.md); el estándar visual, en
+[`../DESIGN.md`](../DESIGN.md).
+
+| Fecha | Decisión | Motivo | Estado |
+| --- | --- | --- | --- |
+| 19/12/2026 | **Nombre de la marca: en revisión.** «Hadouken» se mantiene como nombre de trabajo hasta elegir uno nuevo. Candidatos propuestos: Ondaken y Mboypa. | «Hadouken» es el nombre de un golpe de Street Fighter (Capcom) y usarlo en público puede traer problemas de marca; además `hadouken.com` no está disponible. | Pendiente de elección |
+| 19/12/2026 | **Sin suscripciones pagas a proveedores de terceros** (plan de CoinGecko, Neon Launch y similares). Se buscan soluciones con planes gratuitos. | Control de costos mientras el proyecto no está publicado. | Vigente |
+| 19/12/2026 | **Postgres: código listo, sin deploy.** El soporte de Postgres (fase 3) está en `ken`, pero no se contrata base gestionada ni se cambia `render.yaml` por ahora. | El plan gratuito de Neon no alcanza con sincronización cada 60 s y la alternativa (Render Postgres) tiene costo mensual; se decidió esperar. Ver `PLAN.md` § 2. | Vigente |
+| 19/12/2026 | **Se trabaja solo en `ken`, sin PR a `riu`.** Abrir el PR o fusionar se decide más adelante. | Producción despliega `riu`; se prefiere acumular las fases en `ken` antes de proponer la fusión. | Vigente |
+| 19/12/2026 | **El trabajo se sube al fork `alfrecanodiaz/HADOUKEN`.** Más adelante hay que unirlo con el repositorio original (`Josboga92/HADOUKEN`). | Desde el entorno de trabajo en la nube el push al repositorio original era rechazado (403). | Vigente |
+
+## Cómo sumar una decisión
+
+- Una fila nueva arriba de la tabla, con fecha `dd/mm/aaaa`, la decisión en una frase, el motivo y el estado
+  (`Vigente`, `Pendiente de elección` o `Reemplazada`).
+- Nada de contraseñas, claves ni hallazgos de seguridad: el repositorio es público.
