@@ -209,7 +209,7 @@ Lo que observamos en su sitio y adoptamos:
 - Los cambios de color al pasar el mouse duran entre 0,16 y 0,36 s.
 
 Además: desplazamiento suave al tocar un menú, la sección actual marcada en la navegación, transición
-al cambiar de pestaña y al abrir el detalle de un activo. Todo se apaga con `prefers-reduced-motion`.
+al cambiar de pestaña y al abrir la ficha de un activo. Todo se apaga con `prefers-reduced-motion`.
 
 ## 7. Hoja de ruta
 
@@ -219,7 +219,7 @@ al cambiar de pestaña y al abrir el detalle de un activo. Todo se apaga con `pr
 | 2 · Hecho | Desplazamiento suave y animaciones; guaraní oficial (BCP) y casas de cambio | — |
 | 3 · Código hecho | Migración a Postgres, sesiones en base, workers con lock, slog. Falta el deploy (Render Starter + base gestionada) | Decisiones 1 y 2 |
 | 4 | Login con Google y Facebook; páginas legales; correo de verificación y recuperación | 3, decisiones 3, 4 y 5 |
-| 5 | Historial y gráficos por rango (CoinGecko `market_chart`), precios en ₲ | 3 (y plan CoinGecko) |
+| 5 · En curso | Rutas del frontend y ficha `/moneda/{id}` con historial propio (24 h, 7 d, 14 d) y precio en ₲: hecho. Falta historial largo (CoinGecko `market_chart`: 30 d, 1 año) | 3 (y plan CoinGecko) |
 | 6 | Alertas (correo y Web Push; luego Telegram y WhatsApp) | 3, 4 |
 | 7 | Cartera, noticias, mapa de casas de cambio | 3, 5 |
 

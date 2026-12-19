@@ -1,0 +1,387 @@
+<!-- Inicio «Mercado» · estructura y clases según DESIGN.md § 4 -->
+  <section id="mercado" class="hero" data-spy>
+    <div class="hero-text">
+      <p class="eyebrow num">{{ todayLabel }}@if (dashboard?.summary?.updated_at) { · actualizado {{ formatTime(dashboard?.summary?.updated_at) }} }</p>
+      <h1>
+        @if (headline; as h) {
+          {{ h.name }} {{ h.verb }} <span class="accent num">{{ h.day }}</span>{{ h.rest }}
+        } @else {
+          Mercado cripto y divisas
+        }
+      </h1>
+    </div>
+    <div class="hero-pills">
+      <a class="pill" href="#convertir" (click)="goTo('convertir', $event)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h13l-3-3"></path><path d="M20 16H7l3 3"></path></svg>
+        Convertir
+      </a>
+      <button class="pill" type="button" (click)="showFavorites()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"></path></svg>
+        Mis favoritos
+      </button>
+      <a class="pill" href="#divisas" (click)="goTo('divisas', $event)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M4 20V10"></path><path d="M10 20V4"></path><path d="M16 20v-7"></path><path d="M22 20H2"></path></svg>
+        Casas de cambio
+      </a>
+    </div>
+  </section>
+
+  <div class="notices">
+    @if (store.error()) {
+      <p class="notice notice-error" role="alert">{{ store.error() }}</p>
+    }
+    @if (dashboard?.sync?.market_error) {
+      <div class="notice notice-error"><strong>No se pudo actualizar el mercado</strong>{{ dashboard?.sync?.market_error }}</div>
+    }
+    @if (dashboard?.sync?.bcp_error) {
+      <div class="notice notice-warn"><strong>El tipo de cambio del BCP no se actualizó</strong>{{ dashboard?.sync?.bcp_error }}</div>
+    }
+    @if (dashboard?.sync?.fx_error) {
+      <div class="notice notice-warn"><strong>Los tipos de cambio no se actualizaron</strong>{{ dashboard?.sync?.fx_error }}</div>
+    }
+  </div>
+
+  <section id="resumen" class="widgets" aria-label="Resumen del mercado" data-spy>
+    <article class="card widget" aria-labelledby="w-status">
+      <h3 id="w-status">Estado del mercado</h3>
+      <div class="gauge-row">
+        <svg class="gauge" viewBox="0 0 120 70" role="img" [attr.aria-label]="fearGreed ? 'Miedo y codicia: ' + fearGreed.value + ' de 100, ' + fearGreed.label : 'Miedo y codicia sin datos'">
+          <path class="g1" d="M10.1 59.6 A50 50 0 0 1 18.2 34.5"></path>
+          <path class="g2" d="M21.0 30.7 A50 50 0 0 1 42.3 15.2"></path>
+          <path class="g3" d="M46.8 13.8 A50 50 0 0 1 73.2 13.8"></path>
+          <path class="g4" d="M77.7 15.2 A50 50 0 0 1 99.0 30.7"></path>
+          <path class="g5" d="M101.8 34.5 A50 50 0 0 1 109.9 59.6"></path>
+          @if (fearGreed) {
+            <circle class="needle" [attr.cx]="needle.x" [attr.cy]="needle.y" r="6"></circle>
+            <text x="60" y="60" text-anchor="middle">{{ fearGreed.value }}</text>
+          } @else {
+            <text x="60" y="60" text-anchor="middle">—</text>
+          }
+        </svg>
+        <div>
+          <p class="caption">Miedo y codicia</p>
+          <p class="widget-strong">{{ fearGreed?.label ?? 'Sin datos todavía' }}</p>
+          <p class="caption">alternative.me</p>
+        </div>
+      </div>
+      <p class="caption">Dominancia</p>
+      <div class="share-bar" aria-hidden="true">
+        <span class="share-btc" [style.width.%]="btcShare"></span>
+        <span class="share-eth" [style.width.%]="ethShare"></span>
+      </div>
+      <p class="caption num share-legend"><span><b>BTC</b> {{ formatShare(btcShare) }}</span><span><b>ETH</b> {{ formatShare(ethShare) }}</span><span>Resto {{ formatShare(restShare) }}</span></p>
+    </article>
+
+    <article class="card widget" aria-labelledby="w-movers">
+      <h3 id="w-movers">Se mueven hoy</h3>
+      <ul class="mini-list">
+        @for (asset of movers; track asset.id) {
+          <li>
+            <span class="mini-name"><app-coin [image]="asset.image" [symbol]="asset.symbol" /><b>{{ asset.name }}</b><span class="caption">{{ asset.symbol }}</span></span>
+            <app-trend [value]="asset.change_24h" />
+          </li>
+        } @empty {
+          <li class="muted">Esperando la primera sincronización.</li>
+        }
+      </ul>
+      <p class="caption">Variación en 24&nbsp;h dentro del top 100.</p>
+    </article>
+
+    <article id="guarani-hoy" class="card-ink widget" aria-labelledby="w-fx">
+      <h3 id="w-fx">Guaraní hoy</h3>
+      <ul class="mini-list">
+        @for (rate of guaraniRates; track rate.base) {
+          <li class="num">
+            <span>{{ shortCurrencyName(rate.base) }} <span class="caption">{{ rate.base }}</span></span>
+            <span class="fx-value">
+              <b>{{ formatGuarani(rate.rate) }}</b>
+              @if (rate.prev_rate) {
+                <span class="chip chip-sm" [class]="trendClass(fxChange(rate))" [attr.title]="'Contra el ' + formatDayMonth(rate.prev_date)">{{ formatPercentValue(fxChange(rate)) }}</span>
+              }
+            </span>
+          </li>
+        } @empty {
+          <li class="muted">Esperando la primera actualización del BCP.</li>
+        }
+      </ul>
+      <p class="caption">
+        {{ bcpSourceLabel }}
+        <a class="link-inverse" href="#divisas" (click)="goTo('divisas', $event)">Ver casas de cambio</a>
+      </p>
+    </article>
+
+    <article id="convertir" class="card widget" aria-labelledby="w-conv">
+      <h3 id="w-conv">Convertir</h3>
+      <div class="converter">
+        <label class="field">
+          Tengo
+          <span class="field-control">
+            <input class="num amount" inputmode="decimal" [(ngModel)]="convAmount" name="convAmount" aria-label="Monto" />
+            <select [(ngModel)]="convFrom" name="convFrom" aria-label="Moneda de origen">
+              @for (unit of converterUnits; track unit.code) { <option [value]="unit.code">{{ unit.code }}</option> }
+            </select>
+          </span>
+        </label>
+        <button class="icon-btn swap" type="button" (click)="swapConverter()" aria-label="Invertir monedas">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16"></path><path d="m3 8 4-4 4 4"></path><path d="M17 20V4"></path><path d="m21 16-4 4-4-4"></path></svg>
+        </button>
+        <label class="field">
+          Recibo
+          <span class="field-control is-readonly">
+            <output class="num amount" aria-live="polite">{{ converterResult }}</output>
+            <select [(ngModel)]="convTo" name="convTo" aria-label="Moneda de destino">
+              @for (unit of converterUnits; track unit.code) { <option [value]="unit.code">{{ unit.code }}</option> }
+            </select>
+          </span>
+        </label>
+      </div>
+      @if (converterSource) { <p class="caption">{{ converterSource }}</p> }
+    </article>
+  </section>
+
+  <section id="cripto" class="market" aria-labelledby="market-title" data-spy>
+    <div class="market-head">
+      <h2 id="market-title" class="visually-hidden">Mercado cripto</h2>
+      <div class="tabs" role="tablist" aria-label="Filtro del listado">
+        @for (item of tabs; track item.id) {
+          <button type="button" role="tab" class="tab" [class.is-active]="tab === item.id" [attr.aria-selected]="tab === item.id" (click)="selectTab(item.id)">
+            @if (item.id === 'favorites') {
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"></path></svg>
+            }
+            {{ item.label }}
+          </button>
+        }
+      </div>
+      <span class="caption num">{{ formatCount(totalAssets) }} activos</span>
+    </div>
+
+    <div class="table-wrap">
+      <table class="market-table" [class.is-switching]="switching">
+        <thead>
+          <tr>
+            <th class="col-star"><span class="visually-hidden">Favorito</span></th>
+            <th class="col-rank">#</th>
+            <th class="col-name">Nombre</th>
+            <th>Precio</th>
+            <th class="col-1h">1&nbsp;h</th>
+            <th class="col-24h">24&nbsp;h</th>
+            <th class="col-7d">7&nbsp;d</th>
+            <th class="col-cap">Cap. de mercado</th>
+            <th class="col-vol">Volumen 24&nbsp;h</th>
+            <th class="col-spark">Últimos 7 días</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (asset of assets; track trackAsset($index, asset)) {
+            <tr>
+              <td class="col-star">
+                <button type="button" class="star-btn" [class.is-on]="isFavorite(asset)" [attr.aria-pressed]="isFavorite(asset)" [attr.aria-label]="isFavorite(asset) ? 'Quitar ' + asset.name + ' de favoritos' : 'Agregar ' + asset.name + ' a favoritos'" (click)="toggleFavorite(asset)">
+                  <svg viewBox="0 0 24 24" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"></path></svg>
+                </button>
+              </td>
+              <td class="col-rank muted num">{{ asset.rank || '—' }}</td>
+              <td class="col-name">
+                <a class="name-btn" [routerLink]="['/moneda', asset.id]" [attr.title]="asset.name">
+                  <app-coin [image]="asset.image" [symbol]="asset.symbol" />
+                  <b>{{ asset.name }}</b><span class="muted">{{ asset.symbol }}</span>
+                </a>
+              </td>
+              <td class="num price">
+                {{ formatPrice(asset.price) }}
+                <span class="price-change"><app-trend [value]="asset.change_24h" /></span>
+              </td>
+              <td class="col-1h"><app-trend [value]="asset.change_1h" /></td>
+              <td class="col-24h"><app-trend [value]="asset.change_24h" /></td>
+              <td class="col-7d"><app-trend [value]="asset.change_7d" /></td>
+              <td class="col-cap num">{{ asset.market_cap ? formatCompact(asset.market_cap) : '—' }}</td>
+              <td class="col-vol num">{{ formatCompact(asset.volume_24h) }}</td>
+              <td class="col-spark">
+                <svg class="spark" viewBox="0 0 120 36" preserveAspectRatio="none" aria-hidden="true">
+                  <path [attr.d]="sparkPath(asset)" [class.up]="sparkUp(asset)" [class.down]="!sparkUp(asset)" vector-effect="non-scaling-stroke"></path>
+                </svg>
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="10" class="empty muted">{{ emptyMessage }}</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <div class="pager">
+      <span class="caption num">Página {{ page }} de {{ lastPage }} · {{ formatCount(assets.length) }} de {{ formatCount(totalAssets) }}</span>
+      <div class="pager-buttons">
+        <button class="icon-btn" type="button" (click)="changePage(-1)" [disabled]="page <= 1" aria-label="Página anterior">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
+        </button>
+        <button class="icon-btn" type="button" (click)="changePage(1)" [disabled]="page >= lastPage" aria-label="Página siguiente">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+        </button>
+      </div>
+    </div>
+  </section>
+
+
+  <section id="divisas" class="guarani" aria-labelledby="guarani-title" data-spy>
+    <div class="section-head">
+      <div>
+        <h2 id="guarani-title">Guaraní</h2>
+        <p class="caption">Tipo de cambio oficial del BCP y pizarras de las casas de cambio.</p>
+      </div>
+      <div class="tabs" role="tablist" aria-label="Moneda">
+        @for (item of boardCurrencies; track item.code) {
+          <button type="button" role="tab" class="tab" [class.is-active]="boardCurrency === item.code" [attr.aria-selected]="boardCurrency === item.code" (click)="selectBoardCurrency(item.code)">
+            {{ item.code }}<span class="tab-note">{{ item.label }}</span>
+          </button>
+        }
+      </div>
+    </div>
+
+    <div class="guarani-summary">
+      <article class="card summary-card" aria-labelledby="g-official">
+        <h3 id="g-official" class="caption">Oficial BCP</h3>
+        @if (boardOfficial; as official) {
+          <p class="figure num">{{ formatGuarani(official.rate) }}</p>
+          <p class="caption num">
+            @if (official.prev_rate) {
+              <span class="chip chip-sm" [class]="trendClass(fxChange(official))">{{ formatPercentValue(fxChange(official)) }}</span>
+            }
+            Referencial del {{ formatDayMonth(official.rate_date) }}
+          </p>
+        } @else {
+          <p class="figure num">—</p>
+          <p class="caption">{{ boardCurrency === 'USDT' ? 'El BCP no publica el dólar cripto.' : 'Esperando la primera actualización del BCP.' }}</p>
+        }
+      </article>
+      <article class="card summary-card" aria-labelledby="g-buy">
+        <h3 id="g-buy" class="caption">Mejor compra</h3>
+        @if (board?.best_buy; as best) {
+          <p class="figure num">{{ formatGuarani(best.buy) }}</p>
+          <p class="caption">{{ best.name }} te paga más por cada {{ boardCurrencyLabel.toLowerCase() }}.</p>
+        } @else {
+          <p class="figure num">—</p>
+          <p class="caption">Sin cotizaciones de casas todavía.</p>
+        }
+      </article>
+      <article class="card summary-card" aria-labelledby="g-sell">
+        <h3 id="g-sell" class="caption">Mejor venta</h3>
+        @if (board?.best_sell; as best) {
+          <p class="figure num">{{ formatGuarani(best.sell) }}</p>
+          <p class="caption">{{ best.name }} te cobra menos por cada {{ boardCurrencyLabel.toLowerCase() }}.</p>
+        } @else {
+          <p class="figure num">—</p>
+          <p class="caption">Sin cotizaciones de casas todavía.</p>
+        }
+      </article>
+    </div>
+
+    @if (board?.stale) {
+      <p class="notice notice-warn guarani-notice">Las casas no actualizaron en las últimas 3&nbsp;h (fuera de horario o fuente caída). Mostramos el último dato con su hora.</p>
+    }
+
+    <div class="guarani-grid">
+      <div class="board">
+        <div class="table-wrap board-wrap">
+          <table class="board-table" [class.is-switching]="boardLoading">
+            <caption class="visually-hidden">Casas de cambio: compra y venta de {{ boardCurrencyLabel.toLowerCase() }} en guaraníes</caption>
+            <thead>
+              <tr>
+                <th class="col-house" [attr.aria-sort]="ariaSort('name')"><button type="button" class="sort-btn" (click)="sortBoard('name')">Casa<span class="sort-mark" aria-hidden="true">{{ boardSort.key === 'name' ? (boardSort.dir === 1 ? '↑' : '↓') : '' }}</span></button></th>
+                <th [attr.aria-sort]="ariaSort('buy')"><button type="button" class="sort-btn" (click)="sortBoard('buy')">Compra<span class="sort-mark" aria-hidden="true">{{ boardSort.key === 'buy' ? (boardSort.dir === 1 ? '↑' : '↓') : '' }}</span></button></th>
+                <th [attr.aria-sort]="ariaSort('sell')"><button type="button" class="sort-btn" (click)="sortBoard('sell')">Venta<span class="sort-mark" aria-hidden="true">{{ boardSort.key === 'sell' ? (boardSort.dir === 1 ? '↑' : '↓') : '' }}</span></button></th>
+                <th class="col-time" [attr.aria-sort]="ariaSort('time')"><button type="button" class="sort-btn" (click)="sortBoard('time')">Hora<span class="sort-mark" aria-hidden="true">{{ boardSort.key === 'time' ? (boardSort.dir === 1 ? '↑' : '↓') : '' }}</span></button></th>
+                <th class="col-source">Fuente</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of boardRows; track row.house) {
+                <tr [class.is-stale]="row.stale">
+                  <td class="col-house">
+                    <span class="house-name" [attr.title]="row.name">{{ row.name }}</span>
+                    <span class="caption house-meta">
+                      @if (row.branch) { {{ row.branch }}@if (row.branches > 1) { · {{ row.branches }} sucursales } }
+                      <span class="house-time num">{{ formatTime(row.quoted_at) }} · {{ row.source_name }}</span>
+                      @if (row.stale) { <span class="tag tag-warn">Dato viejo</span> }
+                    </span>
+                  </td>
+                  <td class="num" [class.is-best]="row.best_buy">
+                    {{ row.buy ? formatGuarani(row.buy) : '—' }}
+                    @if (row.best_buy) { <span class="tag">Mejor<span class="visually-hidden"> compra</span></span> }
+                  </td>
+                  <td class="num" [class.is-best]="row.best_sell">
+                    {{ row.sell ? formatGuarani(row.sell) : '—' }}
+                    @if (row.best_sell) { <span class="tag">Mejor<span class="visually-hidden"> venta</span></span> }
+                  </td>
+                  <td class="col-time num muted">{{ formatTime(row.quoted_at) }}</td>
+                  <td class="col-source caption" [attr.title]="row.alt_source ? 'También la publica otra fuente, usada de respaldo' : null">{{ row.source_name }}</td>
+                </tr>
+              } @empty {
+                <tr><td colspan="5" class="empty muted">{{ boardLoading ? 'Actualizando…' : 'Todavía no hay cotizaciones de casas para esta moneda. Se cargan cada 10 minutos.' }}</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        @if (board?.references?.length) {
+          <p class="caption num board-refs">
+            Referencias:
+            @for (ref of board?.references; track ref.house; let last = $last) {
+              {{ ref.name }} compra {{ formatGuarani(ref.buy) }} · venta {{ formatGuarani(ref.sell) }}@if (!last) { ; }
+            }
+          </p>
+        }
+        <p class="caption">
+          Compra: lo que la casa te paga. Venta: lo que te cobra. Fuentes: {{ boardSourcesLabel() || 'DolarPy, Cotizaciones Volpe y CriptoYa' }}. Son datos comunitarios: confirmá en la casa antes de operar.
+        </p>
+      </div>
+
+      <article class="card history-card" aria-labelledby="g-history">
+        <div class="history-head">
+          <h3 id="g-history">Histórico BCP · {{ boardCurrency }}</h3>
+          <div class="tabs" role="tablist" aria-label="Período">
+            @for (range of historyRanges; track range.days) {
+              <button type="button" role="tab" class="tab" [class.is-active]="fxHistoryDays === range.days" [attr.aria-selected]="fxHistoryDays === range.days" (click)="setHistoryDays(range.days)">{{ range.label }}</button>
+            }
+          </div>
+        </div>
+        @if (fxHistoryPath) {
+          <svg class="chart" viewBox="0 0 1000 200" preserveAspectRatio="none" role="img" [attr.aria-label]="'Evolución oficial de ' + boardCurrencyLabel + ' en guaraníes'">
+            <line x1="0" x2="1000" y1="50" y2="50"></line>
+            <line x1="0" x2="1000" y1="100" y2="100"></line>
+            <line x1="0" x2="1000" y1="150" y2="150"></line>
+            <path [attr.d]="fxHistoryPath" [class.up]="fxHistoryUp" [class.down]="!fxHistoryUp" vector-effect="non-scaling-stroke"></path>
+          </svg>
+          @if (fxHistoryRange; as range) {
+            <p class="caption num">
+              {{ range.from }} – {{ range.to }} · mín. {{ formatGuarani(range.min) }} · máx. {{ formatGuarani(range.max) }} ·
+              <span class="chip chip-sm" [class]="trendClass(range.change)">{{ formatPercentValue(range.change) }}</span>
+            </p>
+          }
+        } @else {
+          <p class="empty muted">
+            @if (boardCurrency === 'USDT') { El BCP no publica el dólar cripto. }
+            @else if (fxHistoryLoading) { Actualizando… }
+            @else { El gráfico aparece con la primera carga del histórico del BCP. }
+          </p>
+        }
+        <p class="caption">Banco Central del Paraguay vía Frankfurter.</p>
+      </article>
+    </div>
+  </section>
+
+  @if (session?.is_admin) {
+    <section class="card-ink status" aria-labelledby="status-title">
+      <h3 id="status-title">Estado del sistema</h3>
+      <p class="muted num">Cripto cada {{ dashboard?.sync?.refresh_seconds ?? 60 }}&nbsp;s desde {{ marketSource }} · BCP cada 6&nbsp;h · casas de cambio cada {{ dashboard?.sync?.exchange_refresh_minutes ?? 10 }}&nbsp;min · miedo y codicia cada hora</p>
+      <ul class="event-list">
+        @for (event of events.slice(0, 5); track trackEvent($index, event)) {
+          <li>
+            <span class="event-dot" [class.is-error]="event.level === 'error'" [class.is-warn]="event.level === 'warning'" aria-hidden="true"></span>
+            <span class="event-text">{{ event.message }}</span>
+            <time class="caption num">{{ formatTime(event.created_at) }}</time>
+          </li>
+        } @empty {
+          <li class="muted">El registro aparece con la primera sincronización.</li>
+        }
+      </ul>
+    </section>
+  }

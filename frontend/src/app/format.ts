@@ -216,3 +216,20 @@ export function formatDayMonth(isoDate?: string): string {
 export function changePercent(current: number, previous?: number): number {
   return previous && previous > 0 && Number.isFinite(current) ? ((current - previous) / previous) * 100 : 0;
 }
+
+const SHORT_MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'];
+
+/** Momento de una cotización para rangos de gráficos: `hoy 22:24` o `12 dic 22:24`. */
+export function formatMoment(value?: string | Date, now: Date = new Date()): string {
+  if (!value) {
+    return '';
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  const sameDay =
+    date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth() && date.getDate() === now.getDate();
+  const day = sameDay ? 'hoy' : `${date.getDate()}${NBSP}${SHORT_MONTHS[date.getMonth()]}`;
+  return `${day} ${formatTime(date)}`;
+}

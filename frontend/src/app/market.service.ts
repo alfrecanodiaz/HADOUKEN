@@ -1,6 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import {
+  Asset,
   AssetSort,
   Dashboard,
   FavoriteList,
@@ -73,6 +74,10 @@ export class MarketService {
       params,
       ...withCredentials,
     });
+  }
+
+  asset(assetId: string) {
+    return this.http.get<Asset>(`${this.base}/assets/${encodeURIComponent(assetId)}`, withCredentials);
   }
 
   history(assetId: string, hours: number) {

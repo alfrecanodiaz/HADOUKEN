@@ -235,9 +235,7 @@ func (s *Store) Assets(ctx context.Context, q AssetQuery) ([]Asset, int, error) 
 		s.rb("SELECT COUNT(*) FROM assets "+join+" "+where), args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.db.QueryContext(ctx, s.rb(`
-SELECT id, symbol, name, image, rank, price, market_cap, volume_24h, high_24h,
- low_24h, change_1h, change_24h, change_7d, last_updated, recorded_at, sparkline_7d
+	rows, err := s.db.QueryContext(ctx, s.rb(assetColumns+`
 FROM assets `+join+" "+where+`
 ORDER BY `+order+`
 LIMIT ? OFFSET ?`), append(args, pageSize, (q.Page-1)*pageSize)...)
@@ -247,24 +245,47 @@ LIMIT ? OFFSET ?`), append(args, pageSize, (q.Page-1)*pageSize)...)
 	defer rows.Close()
 	assets := make([]Asset, 0, pageSize)
 	for rows.Next() {
-		var asset Asset
-		var lastUpdated, recordedAt dbTime
-		var sparkline []byte
-		if err := rows.Scan(
-			&asset.ID, &asset.Symbol, &asset.Name, &asset.Image, &asset.Rank, &asset.Price,
-			&asset.MarketCap, &asset.Volume24h, &asset.High24h, &asset.Low24h,
-			&asset.Change1h, &asset.Change24h, &asset.Change7d, &lastUpdated,
-			&recordedAt, &sparkline); err != nil {
+		asset, err := scanAsset(rows)
+		if err != nil {
 			return nil, 0, err
-		}
-		asset.LastUpdated = lastUpdated.Time
-		asset.RecordedAt = recordedAt.Time
-		if err := json.Unmarshal(sparkline, &asset.SparklineIn7d); err != nil {
-			return nil, 0, fmt.Errorf("leer sparkline %s: %w", asset.ID, err)
 		}
 		assets = append(assets, asset)
 	}
 	return assets, total, rows.Err()
+}
+
+const assetColumns = `
+SELECT id, symbol, name, image, rank, price, market_cap, volume_24h, high_24h,
+ low_24h, change_1h, change_24h, change_7d, last_updated, recorded_at, sparkline_7d`
+
+// scanAsset lee una fila con las columnas de assetColumns.
+func scanAsset(row interface{ Scan(...any) error }) (Asset, error) {
+	var asset Asset
+	var lastUpdated, recordedAt dbTime
+	var sparkline []byte
+	if err := row.Scan(
+		&asset.ID, &asset.Symbol, &asset.Name, &asset.Image, &asset.Rank, &asset.Price,
+		&asset.MarketCap, &asset.Volume24h, &asset.High24h, &asset.Low24h,
+		&asset.Change1h, &asset.Change24h, &asset.Change7d, &lastUpdated,
+		&recordedAt, &sparkline); err != nil {
+		return Asset{}, err
+	}
+	asset.LastUpdated = lastUpdated.Time
+	asset.RecordedAt = recordedAt.Time
+	if err := json.Unmarshal(sparkline, &asset.SparklineIn7d); err != nil {
+		return Asset{}, fmt.Errorf("leer sparkline %s: %w", asset.ID, err)
+	}
+	return asset, nil
+}
+
+// AssetByID devuelve un activo por su identificador (el de CoinGecko, p. ej.
+// "bitcoin"), para la ficha de cada moneda. ErrNotFound si no existe.
+func (s *Store) AssetByID(ctx context.Context, id string) (Asset, error) {
+	asset, err := scanAsset(s.db.QueryRowContext(ctx, s.rb(assetColumns+` FROM assets WHERE id = ?`), id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Asset{}, ErrNotFound
+	}
+	return asset, err
 }
 
 func (s *Store) Summary(ctx context.Context) (Summary, error) {

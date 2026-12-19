@@ -1,0 +1,140 @@
+<!-- Ficha de una moneda · tablero «Detalle» del canvas de propuestas, DESIGN.md § 4 -->
+<nav class="crumbs caption" aria-label="Ruta">
+  <a routerLink="/" fragment="cripto">Mercado</a>
+  <span aria-hidden="true">›</span>
+  <span aria-current="page">{{ asset?.name ?? (notFound ? 'Moneda no encontrada' : 'Moneda') }}</span>
+</nav>
+
+@if (store.error()) {
+  <p class="notice notice-error" role="alert">{{ store.error() }}</p>
+}
+
+@if (notFound) {
+  <section class="asset-empty card">
+    <h1>No encontramos esa moneda</h1>
+    <p class="muted">Puede que el enlace esté mal escrito o que la moneda ya no esté entre las que seguimos.</p>
+    <a class="btn btn-primary" routerLink="/" fragment="cripto">Ver el mercado</a>
+  </section>
+} @else if (loadError) {
+  <section class="asset-empty card">
+    <h1>No se pudo cargar la moneda</h1>
+    <p class="notice notice-error" role="alert">{{ loadError }}</p>
+  </section>
+} @else if (!asset) {
+  <section class="asset-empty" aria-busy="true">
+    <h1 class="muted">Actualizando…</h1>
+  </section>
+} @else {
+  <div class="asset-layout">
+    <div class="asset-main">
+      <header class="asset-head">
+        <div class="asset-title">
+          <app-coin [image]="asset.image" [symbol]="asset.symbol" size="coin-lg" />
+          <h1>{{ asset.name }}</h1>
+          <span class="muted asset-symbol">{{ asset.symbol }}</span>
+          @if (asset.rank) { <span class="tag tag-neutral num">#{{ asset.rank }}</span> }
+        </div>
+        <button type="button" class="btn btn-ghost fav-btn" [class.is-on]="isFavorite" [attr.aria-pressed]="isFavorite" (click)="toggleFavorite()">
+          <svg viewBox="0 0 24 24" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"></path></svg>
+          {{ isFavorite ? 'En favoritos' : 'Agregar a favoritos' }}
+        </button>
+      </header>
+
+      <div class="asset-price">
+        <p class="price-figure num">{{ formatPrice(asset.price) }}</p>
+        <p class="price-change num"><app-trend [value]="asset.change_24h" /> <span class="muted">en 24&nbsp;h</span></p>
+        @if (priceInGuarani) {
+          <p class="caption num">≈ {{ priceInGuarani }} con el dólar oficial del BCP</p>
+        }
+      </div>
+
+      <article class="card chart-card" aria-labelledby="chart-title">
+        <div class="chart-head">
+          <h2 id="chart-title" class="h3">Precio en dólares</h2>
+          <div class="tabs" role="tablist" aria-label="Período del gráfico">
+            @for (item of ranges; track item.hours) {
+              <button type="button" role="tab" class="tab" [class.is-active]="range === item.hours" [attr.aria-selected]="range === item.hours" (click)="setRange(item.hours)">{{ item.label }}</button>
+            }
+          </div>
+        </div>
+        @if (chartPath) {
+          <svg class="chart asset-chart" [class.is-switching]="historyLoading" viewBox="0 0 1000 240" preserveAspectRatio="none" role="img" [attr.aria-label]="'Evolución del precio de ' + asset.name + ' · ' + (series?.own ? rangeLabel : '7 d')">
+            <line x1="0" x2="1000" y1="60" y2="60"></line>
+            <line x1="0" x2="1000" y1="120" y2="120"></line>
+            <line x1="0" x2="1000" y1="180" y2="180"></line>
+            <path [attr.d]="chartPath" [class.up]="chartUp" [class.down]="!chartUp" vector-effect="non-scaling-stroke"></path>
+          </svg>
+          @if (chartStats; as stats) {
+            <p class="caption num chart-range">
+              @if (series?.from) { {{ series?.from }} – {{ series?.to }} · }
+              mín. {{ formatPrice(stats.min) }} · máx. {{ formatPrice(stats.max) }} ·
+              <span class="chip chip-sm" [class]="trendClass(stats.change)">{{ formatPercent(stats.change) }}</span>
+            </p>
+          }
+        } @else {
+          <p class="empty muted">{{ historyLoading ? 'Actualizando…' : 'El gráfico aparece cuando se acumulan cotizaciones de esta moneda.' }}</p>
+        }
+        <p class="caption">{{ chartSource }}</p>
+      </article>
+
+      <dl class="asset-figures num">
+        <div class="card"><dt class="caption">Cap. de mercado</dt><dd>{{ asset.market_cap ? formatCompact(asset.market_cap) : 'Sin dato' }}</dd></div>
+        <div class="card"><dt class="caption">Volumen 24&nbsp;h</dt><dd>{{ formatCompact(asset.volume_24h) }}</dd></div>
+        <div class="card"><dt class="caption">Ranking</dt><dd>{{ asset.rank ? '#' + asset.rank : 'Sin dato' }}</dd></div>
+      </dl>
+    </div>
+
+    <aside class="asset-side">
+      <article class="card" aria-labelledby="range-title">
+        <h2 id="range-title" class="h3">Rango de 24&nbsp;h</h2>
+        @if (asset.high_24h > asset.low_24h) {
+          <div class="range-bar" aria-hidden="true">
+            <span class="range-fill" [style.width.%]="rangePosition"></span>
+            <span class="range-mark" [style.left.%]="rangePosition"></span>
+          </div>
+          <p class="caption num range-legend"><span>Mín. {{ formatPrice(asset.low_24h) }}</span><span>Máx. {{ formatPrice(asset.high_24h) }}</span></p>
+        } @else {
+          <p class="caption">Sin rango de 24&nbsp;h de la fuente.</p>
+        }
+      </article>
+
+      <article class="card" aria-labelledby="conv-title">
+        <h2 id="conv-title" class="h3">Convertir {{ asset.symbol }}</h2>
+        <div class="asset-converter">
+          <label class="field">
+            Tengo
+            <span class="field-control">
+              <input class="num amount" inputmode="decimal" [(ngModel)]="amount" name="amount" />
+              <span class="unit">{{ asset.symbol }}</span>
+            </span>
+          </label>
+          <div class="field">
+            <span id="conv-usd">Recibo</span>
+            <span class="field-control is-readonly">
+              <output class="num amount" aria-labelledby="conv-usd" aria-live="polite">{{ amountUsd }}</output>
+              <span class="unit">USD</span>
+            </span>
+          </div>
+          <div class="field">
+            <span id="conv-pyg">En guaraníes</span>
+            <span class="field-control is-readonly">
+              <output class="num amount" aria-labelledby="conv-pyg" aria-live="polite">{{ amountPyg }}</output>
+              <span class="unit">PYG</span>
+            </span>
+          </div>
+        </div>
+        <p class="caption">{{ store.marketSource() }}@if (usdPyg) { · dólar oficial BCP {{ store.bcpDate() }} } @else { · el guaraní aparece con la primera tasa del BCP }</p>
+      </article>
+
+      <article class="card" aria-labelledby="var-title">
+        <h2 id="var-title" class="h3">Variación</h2>
+        <ul class="change-list num">
+          <li><span>1&nbsp;h</span><app-trend [value]="asset.change_1h" /></li>
+          <li><span>24&nbsp;h</span><app-trend [value]="asset.change_24h" /></li>
+          <li><span>7&nbsp;d</span><app-trend [value]="asset.change_7d" /></li>
+        </ul>
+        <p class="caption">{{ store.marketSource() }} · actualizado {{ formatTime(asset.last_updated || asset.recorded_at) }}</p>
+      </article>
+    </aside>
+  </div>
+}

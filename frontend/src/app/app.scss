@@ -1,10 +1,6 @@
 // Layout del panel · «Claro mercado». Solo tokens (DESIGN.md § 2); botones, campos,
 // tarjetas, pestañas, píldoras y variaciones vienen de las clases base de styles.scss.
 
-:host {
-  display: block;
-}
-
 .wordmark {
   font-family: var(--font-display);
   font-size: var(--text-wordmark);
@@ -397,6 +393,11 @@
   object-fit: contain;
 }
 
+.coin-lg {
+  width: 40px;
+  height: 40px;
+}
+
 .coin-fallback {
   display: inline-flex;
   align-items: center;
@@ -504,7 +505,7 @@
     opacity: 0.45;
   }
 
-  tbody tr:not(.detail-row) {
+  tbody tr {
     animation: row-in var(--dur-base) var(--ease-out) both;
   }
 
@@ -528,8 +529,7 @@
     white-space: nowrap;
   }
 
-  tbody tr:not(.detail-row):hover td,
-  tr.is-open td {
+  tbody tr:hover td {
     background: var(--color-surface-muted);
   }
 
@@ -579,7 +579,9 @@
   padding: 0;
   border: 0;
   background: transparent;
+  color: inherit;
   font-size: var(--text-nav);
+  text-decoration: none;
   cursor: pointer;
 
   b {
@@ -616,32 +618,10 @@
   stroke: var(--color-down-vivid);
 }
 
-.detail-row td {
-  height: auto;
-  padding: var(--space-4) var(--space-5) var(--space-5);
-  text-align: left;
-  white-space: normal;
-  background: var(--color-surface-muted);
-}
-
 @keyframes row-in {
   from {
     opacity: 0;
     transform: translateY(4px);
-  }
-}
-
-.detail {
-  animation: detail-in var(--dur-base) var(--ease-out);
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  gap: var(--space-6);
-}
-
-@keyframes detail-in {
-  from {
-    opacity: 0;
-    transform: translateY(-6px);
   }
 }
 
@@ -659,26 +639,6 @@
   path {
     fill: none;
     stroke-width: 2.5;
-  }
-}
-
-.detail-stats {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-content: start;
-  gap: var(--space-4);
-  margin: 0;
-
-  dt {
-    font-size: var(--text-caption);
-    color: var(--color-ink-muted);
-  }
-
-  dd {
-    margin: var(--space-1) 0 0;
-    font-family: var(--font-display);
-    font-size: var(--text-nav);
-    font-weight: 600;
   }
 }
 
@@ -1187,10 +1147,6 @@
     .muted {
       display: none;
     }
-  }
-
-  .detail {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .footer {

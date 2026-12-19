@@ -5,7 +5,11 @@ import {
 } from '@angular/common/http/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import { provideRouter, Router } from '@angular/router';
 import { App } from './app';
+import { routes } from './app.routes';
+import { HomePage } from './pages/home/home';
 
 describe('App', () => {
   let http: HttpTestingController;
@@ -17,9 +21,11 @@ describe('App', () => {
         provideZonelessChangeDetection(),
         provideHttpClient(),
         provideHttpClientTesting(),
+        provideRouter(routes),
       ],
     }).compileComponents();
     http = TestBed.inject(HttpTestingController);
+    await TestBed.inject(Router).navigateByUrl('/');
   });
 
   it('muestra el login habilitado cuando no hay sesión', async () => {
@@ -115,8 +121,11 @@ describe('App', () => {
     expect(rows[0].textContent).toContain('Bonanza Cambios');
     expect(rows[0].querySelector('.is-best')?.textContent).toContain('Mejor');
 
-    const app = fixture.componentInstance;
-    app.convAmount = '10';
-    expect(app.converterResult).toBe('63.126');
+    // El inicio entra por el router dentro de la cáscara.
+    const home = fixture.debugElement.query(By.directive(HomePage)).componentInstance as HomePage;
+    home.convAmount = '10';
+    expect(home.converterResult).toBe('63.126');
+    const link = page.querySelector('.market-table .name-btn');
+    expect(link).toBeNull();
   });
 });

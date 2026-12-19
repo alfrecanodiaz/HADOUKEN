@@ -303,6 +303,11 @@ a {
   white-space: nowrap;
 }
 
+.tag-neutral {
+  background: var(--color-surface-muted);
+  color: var(--color-ink-muted);
+}
+
 .tag-warn {
   background: var(--color-warn-soft);
   color: var(--color-warn);

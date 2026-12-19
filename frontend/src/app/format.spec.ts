@@ -1,4 +1,5 @@
 import {
+  formatMoment,
   NBSP,
   buildHeadline,
   formatCount,
@@ -96,5 +97,12 @@ describe('format', () => {
   it('calcula la variación diaria', () => {
     expect(changePercent(110, 100)).toBeCloseTo(10);
     expect(changePercent(110)).toBe(0);
+  });
+
+  it('formatea el momento de una cotización', () => {
+    const now = new Date(2026, 11, 19, 22, 30);
+    expect(formatMoment(new Date(2026, 11, 19, 22, 24), now)).toBe('hoy 22:24');
+    expect(formatMoment(new Date(2026, 11, 12, 9, 5), now)).toBe('12\u00a0dic 09:05');
+    expect(formatMoment('no es fecha', now)).toBe('');
   });
 });

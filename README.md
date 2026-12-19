@@ -33,7 +33,8 @@ componentes base, formato de números y checklist para cada PR de UI. Es obligat
   cuando cambia la compra o la venta. Un dato con más de 3 horas se marca como viejo y, si la otra fuente
   tiene la misma casa con dato fresco, se usa esa de respaldo. Cada fuente falla por separado y queda en
   el registro de eventos.
-- Los gráficos muestran el historial local acumulado y la tendencia del proveedor.
+- Los gráficos muestran el historial local acumulado (una cotización por minuto, 14 días) y, mientras no
+  alcanza, la tendencia de 7 días del proveedor.
 - El índice de miedo y codicia se consulta cada hora en alternative.me (gratuito, con atribución visible).
   La dominancia de BTC y ETH se calcula con las capitalizaciones guardadas.
 - **Cuentas propias y favoritos:** con `ALLOW_SIGNUP=true` cualquiera puede crear una cuenta con correo y
@@ -54,11 +55,28 @@ componentes base, formato de números y checklist para cada PR de UI. Es obligat
 | `GET /api/v1/favorites`, `PUT/DELETE /api/v1/favorites/{id}` | sesión | favoritos |
 | `GET /api/v1/dashboard` | sesión | resumen, FX del BCE, estado de sincronización |
 | `GET /api/v1/assets?page&page_size&search&sort&favorites=1` | sesión | tabla cripto |
-| `GET /api/v1/assets/{id}/history?hours` | sesión | serie local |
+| `GET /api/v1/assets/{id}` | sesión | un activo (ficha `/moneda/{id}`); 404 si no existe |
+| `GET /api/v1/assets/{id}/history?hours` | sesión | serie local (1 a 336 h), reducida a 400 puntos como máximo |
 | `GET /api/v1/fx?provider=BCP` | sesión | última tasa por moneda (₲ por unidad) y la del día anterior |
 | `GET /api/v1/fx/{moneda}/history?days=90` | sesión | serie diaria del BCP (7 a 3650 días) |
 | `GET /api/v1/exchanges?currency=USD` | sesión | pizarra de casas (USD, BRL, ARS, EUR, USDT): compra, venta, hora, fuente, `stale`, mejor compra y mejor venta, referencias BCP y DNIT |
 | `GET /api/v1/events` | solo admin | registro del sistema |
+
+Cualquier otra ruta bajo `/api/` responde 404 en JSON. El resto lo sirve el frontend: los archivos que
+existen tal cual, y las rutas del SPA sin extensión (`/`, `/moneda/bitcoin`) reciben `index.html` sin caché
+para que el router de Angular las resuelva; un `.js` o `.css` que no existe da 404. La CSP es la misma
+en todas las respuestas.
+
+## Rutas del frontend
+
+| Ruta | Página |
+| --- | --- |
+| `/` | Inicio «Mercado» (anclas `#mercado`, `#resumen`, `#cripto`, `#divisas`) |
+| `/moneda/{id}` | Ficha de una moneda: precio con su equivalente en guaraníes, gráfico de 24 h, 7 d y 14 d, cifras, rango de 24 h, conversor y variaciones |
+
+La app es una cáscara (`app.ts`: login, cabecera, pie) con un `router-outlet`. El estado compartido
+(sesión, resumen, favoritos, BCP, buscador) vive en `market-store.ts` con signals; cada página carga sus
+datos propios cuando cambia `tick` (actualización manual o automática cada minuto).
 
 ## Requisitos
 

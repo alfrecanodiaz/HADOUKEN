@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 )
@@ -77,5 +78,26 @@ func TestRemoveFallbackDuplicates(t *testing.T) {
 	}
 	if total != 2 {
 		t.Fatalf("total = %d, want 2 (bitcoin y neo)", total)
+	}
+}
+
+func TestAssetByID(t *testing.T) {
+	ctx := context.Background()
+	store := openTestStore(t)
+	if err := store.SaveAssets(ctx, []Asset{{
+		ID: "bitcoin", Symbol: "BTC", Name: "Bitcoin", Rank: 1, Price: 100,
+		MarketCap: 1000, SparklineIn7d: []float64{90, 95, 100},
+	}}, time.Now().UTC()); err != nil {
+		t.Fatalf("SaveAssets() error = %v", err)
+	}
+	asset, err := store.AssetByID(ctx, "bitcoin")
+	if err != nil {
+		t.Fatalf("AssetByID() error = %v", err)
+	}
+	if asset.Name != "Bitcoin" || asset.Price != 100 || len(asset.SparklineIn7d) != 3 {
+		t.Fatalf("AssetByID() = %+v", asset)
+	}
+	if _, err := store.AssetByID(ctx, "no-existe"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("AssetByID(no-existe) error = %v, quería ErrNotFound", err)
 	}
 }

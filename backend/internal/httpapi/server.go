@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -41,12 +42,17 @@ func New(store *storage.Store, auth *security.Auth, syncer *market.Syncer, allow
 	mux.Handle("DELETE /api/v1/favorites/{id}", api.requireAuth(http.HandlerFunc(api.removeFavorite)))
 	mux.Handle("GET /api/v1/dashboard", api.requireAuth(http.HandlerFunc(api.dashboard)))
 	mux.Handle("GET /api/v1/assets", api.requireAuth(http.HandlerFunc(api.assets)))
+	mux.Handle("GET /api/v1/assets/{id}", api.requireAuth(http.HandlerFunc(api.asset)))
 	mux.Handle("GET /api/v1/assets/{id}/history", api.requireAuth(http.HandlerFunc(api.history)))
 	mux.Handle("GET /api/v1/fx", api.requireAuth(http.HandlerFunc(api.fx)))
 	mux.Handle("GET /api/v1/fx/{currency}/history", api.requireAuth(http.HandlerFunc(api.fxHistory)))
 	mux.Handle("GET /api/v1/exchanges", api.requireAuth(http.HandlerFunc(api.exchanges)))
 	mux.Handle("GET /api/v1/events", api.requireAuth(http.HandlerFunc(api.events)))
-	mux.Handle("/", api.static())
+	// Cualquier otra ruta /api/ responde 404 en JSON: no cae en el index del SPA.
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, http.StatusNotFound, "No existe ese recurso")
+	})
+	mux.Handle("/", spaHandler(os.DirFS("static")))
 	return requestLog(securityHeaders(mux))
 }
 
@@ -250,6 +256,31 @@ func (a *API) assets(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// asset devuelve un activo por su id, para la ficha de cada moneda.
+func (a *API) asset(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if id == "" || len(id) > 120 {
+		writeError(w, http.StatusBadRequest, "Activo no válido")
+		return
+	}
+	ctx, cancel := contextWithTimeout(r)
+	defer cancel()
+	asset, err := a.store.AssetByID(ctx, id)
+	if errors.Is(err, storage.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "No existe ese activo")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "No se pudo leer el activo")
+		return
+	}
+	writeJSON(w, http.StatusOK, asset)
+}
+
+// maxHistoryPoints limita los puntos por respuesta: con una cotización por
+// minuto, 7 días son ~10 mil puntos y el gráfico no necesita tantos.
+const maxHistoryPoints = 400
+
 func (a *API) history(w http.ResponseWriter, r *http.Request) {
 	hours := queryInt(r, "hours", 24, 1, 24*14)
 	ctx, cancel := contextWithTimeout(r)
@@ -259,7 +290,21 @@ func (a *API) history(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "No se pudo leer el historial")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": points, "hours": hours})
+	writeJSON(w, http.StatusOK, map[string]any{"items": thinPoints(points, maxHistoryPoints), "hours": hours})
+}
+
+// thinPoints reduce una serie a lo sumo a max puntos tomando uno cada tantos,
+// y conserva siempre el primero y el último (el precio más reciente).
+func thinPoints[T any](points []T, max int) []T {
+	if len(points) <= max || max < 2 {
+		return points
+	}
+	out := make([]T, 0, max)
+	step := float64(len(points)-1) / float64(max-1)
+	for i := 0; i < max-1; i++ {
+		out = append(out, points[int(float64(i)*step)])
+	}
+	return append(out, points[len(points)-1])
 }
 
 var fxProviders = map[string]string{
@@ -382,23 +427,41 @@ func (a *API) requireAuth(next http.Handler) http.Handler {
 	})
 }
 
-func (a *API) static() http.Handler {
-	sub := os.DirFS("static")
-	fileServer := http.FileServer(http.FS(sub))
+// spaHandler sirve el frontend compilado. Los archivos que existen se sirven
+// tal cual; una ruta del SPA sin extensión (/moneda/bitcoin) recibe index.html
+// para que el router de Angular la resuelva. Un archivo con extensión que no
+// existe (un .js viejo) da 404 en vez de devolver HTML con otro tipo.
+// index.html va sin caché: así cada deploy toma los nuevos bundles con hash.
+func spaHandler(files fs.FS) http.Handler {
+	fileServer := http.FileServer(http.FS(files))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		path := strings.TrimPrefix(r.URL.Path, "/")
-		if path == "" {
-			path = "index.html"
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			http.Error(w, "Método no permitido", http.StatusMethodNotAllowed)
+			return
 		}
-		if _, err := fs.Stat(sub, path); err != nil {
-			if _, indexErr := fs.Stat(sub, "index.html"); indexErr == nil {
-				r.URL.Path = "/"
-			} else {
-				http.Error(w, "Frontend no compilado; ejecuta el build de Angular.", http.StatusServiceUnavailable)
+		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+		if name != "" && name != "index.html" {
+			if info, err := fs.Stat(files, name); err == nil && !info.IsDir() {
+				fileServer.ServeHTTP(w, r)
+				return
+			}
+			if path.Ext(name) != "" {
+				http.NotFound(w, r)
 				return
 			}
 		}
-		fileServer.ServeHTTP(w, r)
+		index, err := fs.ReadFile(files, "index.html")
+		if err != nil {
+			http.Error(w, "Frontend no compilado; ejecutá el build de Angular.", http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		if r.Method == http.MethodHead {
+			return
+		}
+		_, _ = w.Write(index)
 	})
 }
 

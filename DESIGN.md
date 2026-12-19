@@ -103,7 +103,9 @@ Reglas:
 ## 3. Componentes
 
 Las clases base viven en [`frontend/src/styles.scss`](frontend/src/styles.scss) y se reutilizan; un componente
-nuevo no redefine botones, campos ni tarjetas.
+nuevo no redefine botones, campos ni tarjetas. `app.scss` (cabecera, inicio y piezas compartidas como la
+tabla, `.coin` y `.chart`) va sin encapsular para que lo usen todas las páginas; una página nueva suma solo
+sus estilos propios en su `.scss` (como `pages/asset/asset.scss`).
 
 | Clase | Qué es | Notas |
 | --- | --- | --- |
@@ -116,13 +118,14 @@ nuevo no redefine botones, campos ni tarjetas.
 | `.field` | Campo con rótulo | `<label>` arriba (13 px, `ink-muted`) y control de 52 px, `radius-md`. |
 | `.chip-up` / `.chip-down` / `.chip-flat` | Variación | Píldora con fondo suave y texto de 14 px / 600. |
 | `.chip-sm` | Variación compacta | Se suma a `.chip-*` junto a una cifra en listas y tarjetas (13 px). Sobre la tarjeta oscura, la variación va siempre en chip (el texto `up`/`down` no llega al contraste sobre `ink`). |
-| `.tag` (+ `.tag-warn`) | Etiqueta de estado | Píldora de 13 px: `accent` sobre `accent-soft` para «Mejor» (precio destacado de una pizarra); `warn` para «Dato viejo». No es una variación: sin signo ni triángulo. |
+| `.tag` (+ `.tag-warn`, `.tag-neutral`) | Etiqueta de estado | Píldora de 13 px: `accent` sobre `accent-soft` para «Mejor» (precio destacado de una pizarra); `warn` para «Dato viejo»; `neutral` (`ink-muted` sobre `surface-muted`) para datos de contexto como el puesto en el ranking («#1»). No es una variación: sin signo ni triángulo. |
 | `.notice` (+ `-warn` / `-error`) | Aviso | Bloque con fondo suave, sin iconos de alarma. |
 | `.eyebrow` | Línea de contexto | 14 px `ink-muted` sobre un titular (fecha, actualización). |
 | `.num` | Cifras | Tabulares. |
 | `.tabs` + `.tab` (`.is-active`) | Pestañas | Filtros de la tabla (Top, Favoritos, Subas…). `role="tab"` y `aria-selected`. |
 | `.pill` | Atajo | Píldora blanca con icono en `accent`; lleva a una sección o acción. |
-| `.trend` (+ `-up` / `-down` / `-flat`) | Variación con triángulo | Usar el `ng-template #trend` de `app.html`: incluye el texto oculto. |
+| `.trend` (+ `-up` / `-down` / `-flat`) | Variación con triángulo | Usar el componente `<app-trend [value]>` (`ui/trend.ts`): incluye el texto oculto. |
+| `.coin` (+ `.coin-lg`) | Logo del activo | Componente `<app-coin [image] [symbol]>` (`ui/coin.ts`): 28 px, 40 px en la ficha; sin imagen, la inicial sobre `surface-muted`. |
 | `.star-btn` (`.is-on`) | Favorito | Botón de 44 px con `aria-pressed` y `aria-label` «Agregar/Quitar … de favoritos». |
 
 ### Iconos
@@ -145,10 +148,25 @@ nuevo no redefine botones, campos ni tarjetas.
   divisas en `card-ink`, conversor) → pestañas + tabla densa → estado del sistema (solo administración).
   Con menos de 1100 px los widgets pasan a dos columnas; en celular a una, y aparece la navegación
   inferior fija.
-- **Tabla de mercado:** estrella, #, nombre (icono + nombre + símbolo, botón que despliega el detalle),
-  precio, 1 h, 24 h, 7 d (`.trend`), capitalización, volumen y sparkline de 7 días. El detalle se abre como
-  fila extra con gráfico y rango de 24 h. En celular quedan estrella, nombre y precio con la variación de
-  24 h debajo; nada desborda los 375 px (los textos ocultos viven dentro de un contenedor `position: relative`).
+- **Tabla de mercado:** estrella, #, nombre (icono + nombre + símbolo, enlace a la ficha `/moneda/{id}`),
+  precio, 1 h, 24 h, 7 d (`.trend`), capitalización, volumen y sparkline de 7 días. En celular quedan
+  estrella, nombre y precio con la variación de 24 h debajo; nada desborda los 375 px (los textos ocultos
+  viven dentro de un contenedor `position: relative`).
+- **Ficha de una moneda** (`/moneda/{id}`, tablero «Detalle» del canvas): migas «Mercado › Nombre» →
+  logo `.coin-lg`, nombre (`h1` en `--text-headline`), símbolo, `.tag-neutral` con el puesto y el botón
+  `.btn-ghost` de favorito («Agregar a favoritos» / «En favoritos», `aria-pressed`) → precio en
+  `--text-display` con la variación de 24 h (`.trend`) y su equivalente en guaraníes con el dólar del BCP →
+  tarjeta del gráfico con pestañas 24 h, 7 d y 14 d (historial propio; si todavía no hay, la tendencia de
+  7 días del proveedor, y se aclara), rango de fechas, mínimo, máximo y variación del período en chip →
+  cifras (capitalización, volumen, ranking). Al costado (360 px; debajo con menos de 1100 px): rango de
+  24 h (barra con `--color-up-vivid` y marca del precio), conversor moneda → USD → PYG y variaciones de
+  1 h, 24 h y 7 d. No se muestran datos que no guardamos (oferta circulante, máximo histórico) ni
+  acciones de fases futuras (cartera, alertas). Si la moneda no existe: «No encontramos esa moneda» con
+  el botón «Ver el mercado».
+- **Rutas y navegación entre páginas:** los enlaces de la cabecera y la navegación inferior apuntan a
+  `/#seccion`; desde otra página vuelven al inicio y bajan a la sección. Escribir en el buscador desde
+  la ficha lleva a la tabla. Al volver atrás desde una ficha, el inicio queda donde estaba. Cada página
+  tiene su título en la pestaña del navegador («Bitcoin (BTC) · Hadouken»).
 - **Navegación y scroll** (como los sitios de mercado): los enlaces del menú llevan a su sección con
   scroll suave, dejan la sección marcada (`.is-current`, subrayado en `accent`) y actualizan la URL (`#cripto`)
   sin recargar. La cabecera (barra global + navegación) es fija: se esconde al bajar y vuelve al subir.
