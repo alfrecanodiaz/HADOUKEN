@@ -9,7 +9,7 @@ El detalle técnico y de costos está en [`PLAN.md`](PLAN.md); el estándar visu
 
 | Fecha | Decisión | Motivo | Estado |
 | --- | --- | --- | --- |
-| 19/12/2026 | **Nombre de la marca: en revisión.** «Hadouken» se mantiene como nombre de trabajo hasta elegir uno nuevo. Candidatos propuestos: Ondaken y Mboypa. | «Hadouken» es el nombre de un golpe de Street Fighter (Capcom) y usarlo en público puede traer problemas de marca; además `hadouken.com` no está disponible. | Pendiente de elección |
+| 19/12/2026 | **Nombre de la marca: en revisión.** «Hadouken» se mantiene como nombre de trabajo hasta elegir uno nuevo. «Mboypa» queda anotado como finalista; «Ondaken» fue descartado. Se sigue buscando: puede ser en cualquier idioma, tiene que rimar y pegar. | «Hadouken» es el nombre de un golpe de Street Fighter (Capcom) y usarlo en público puede traer problemas de marca; además `hadouken.com` no está disponible. | Pendiente de elección |
 | 19/12/2026 | **Sin suscripciones pagas a proveedores de terceros** (plan de CoinGecko, Neon Launch y similares). Se buscan soluciones con planes gratuitos. | Control de costos mientras el proyecto no está publicado. | Vigente |
 | 19/12/2026 | **Postgres: código listo, sin deploy.** El soporte de Postgres (fase 3) está en `ken`, pero no se contrata base gestionada ni se cambia `render.yaml` por ahora. | El plan gratuito de Neon no alcanza con sincronización cada 60 s y la alternativa (Render Postgres) tiene costo mensual; se decidió esperar. Ver `PLAN.md` § 2. | Vigente |
 | 19/12/2026 | **Se trabaja solo en `ken`, sin PR a `riu`.** Abrir el PR o fusionar se decide más adelante. | Producción despliega `riu`; se prefiere acumular las fases en `ken` antes de proponer la fusión. | Vigente |
