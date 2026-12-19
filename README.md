@@ -12,7 +12,9 @@ componentes base, formato de números y checklist para cada PR de UI. Es obligat
 
 - **Backend:** Go 1.24+, servidor HTTP REST, autenticación por cookie (bcrypt), almacenamiento SQLite
 - **Frontend:** Angular 22 (zoneless), SCSS con tokens de diseño, fuentes Inter y Space Grotesk servidas localmente, gráficos SVG
-- **APIs de mercado:** CoinGecko (cripto, primario), Binance (cripto, respaldo automático), Frankfurter (tipos de cambio FX), alternative.me (miedo y codicia)
+- **APIs de mercado:** CoinGecko (cripto, primario), Binance (cripto, respaldo automático), Frankfurter v1
+  (BCE) y v2 (BCP, guaraní oficial), DolarPy, Cotizaciones Volpe y CriptoYa (casas de cambio y dólar cripto
+  en guaraníes), alternative.me (miedo y codicia)
 
 ## Alcance y límites
 
@@ -20,7 +22,16 @@ componentes base, formato de números y checklist para cada PR de UI. Es obligat
   corta a mitad de la paginación (rate limit) se conservan las páginas obtenidas; si falla por completo
   se usa Binance como respaldo, que solo actualiza precios de los activos ya conocidos (sin duplicarlos).
 - La sincronización cripto está configurada cada 60 segundos.
-- Los pares FX se consultan con frecuencia diaria a través de Frankfurter (`https://api.frankfurter.dev/v1`).
+- Los pares FX contra el dólar (BCE) se consultan a diario en Frankfurter v1.
+- **Guaraní:** el tipo de cambio oficial del BCP llega por Frankfurter v2 (`/v2/rates?base=PYG&providers=BCP`)
+  cada 6 horas; la primera vez se cargan unos 400 días de histórico. Se guarda en `fx_rates` como guaraníes
+  por unidad (`provider = BCP`).
+- **Casas de cambio:** cada 10 minutos (`EXCHANGE_REFRESH_MINUTES`) se leen DolarPy (dólar en casas y
+  bancos, más BCP y DNIT como referencia), Volpe (USD, BRL, ARS y EUR por sucursal) y CriptoYa (USDT en
+  guaraníes por exchange P2P). Se guardan en `exchange_quotes` con hora y fuente; solo se agrega una fila
+  cuando cambia la compra o la venta. Un dato con más de 3 horas se marca como viejo y, si la otra fuente
+  tiene la misma casa con dato fresco, se usa esa de respaldo. Cada fuente falla por separado y queda en
+  el registro de eventos.
 - Los gráficos muestran el historial local acumulado y la tendencia del proveedor.
 - El índice de miedo y codicia se consulta cada hora en alternative.me (gratuito, con atribución visible).
   La dominancia de BTC y ETH se calcula con las capitalizaciones guardadas.
@@ -31,6 +42,22 @@ componentes base, formato de números y checklist para cada PR de UI. Es obligat
 - En Render (plan free) la base SQLite se borra en cada deploy: por eso `render.yaml` deja
   `ALLOW_SIGNUP=false` hasta contar con disco persistente o una base gestionada.
 - Los datos son informativos: no son asesoramiento financiero.
+
+## API
+
+| Ruta | Acceso | Qué hace |
+| --- | --- | --- |
+| `GET /healthz` | público | salud |
+| `POST /api/v1/login`, `GET /api/v1/session`, `POST /api/v1/logout` | público | sesión |
+| `GET /api/v1/config`, `POST /api/v1/register` | público | registro (si `ALLOW_SIGNUP=true`) |
+| `GET /api/v1/favorites`, `PUT/DELETE /api/v1/favorites/{id}` | sesión | favoritos |
+| `GET /api/v1/dashboard` | sesión | resumen, FX del BCE, estado de sincronización |
+| `GET /api/v1/assets?page&page_size&search&sort&favorites=1` | sesión | tabla cripto |
+| `GET /api/v1/assets/{id}/history?hours` | sesión | serie local |
+| `GET /api/v1/fx?provider=BCP` | sesión | última tasa por moneda (₲ por unidad) y la del día anterior |
+| `GET /api/v1/fx/{moneda}/history?days=90` | sesión | serie diaria del BCP (7 a 3650 días) |
+| `GET /api/v1/exchanges?currency=USD` | sesión | pizarra de casas (USD, BRL, ARS, EUR, USDT): compra, venta, hora, fuente, `stale`, mejor compra y mejor venta, referencias BCP y DNIT |
+| `GET /api/v1/events` | solo admin | registro del sistema |
 
 ## Requisitos
 

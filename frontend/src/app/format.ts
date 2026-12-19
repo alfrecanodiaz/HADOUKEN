@@ -100,6 +100,12 @@ const CURRENCY_NAMES: Record<string, string> = {
   BRL: 'Real brasileño',
   ARS: 'Peso argentino',
   PYG: 'Guaraní',
+  UYU: 'Peso uruguayo',
+  CLP: 'Peso chileno',
+  BOB: 'Boliviano',
+  MXN: 'Peso mexicano',
+  CNY: 'Yuan chino',
+  USDT: 'Tether (dólar cripto)',
 };
 
 export function currencyName(code: string): string {
@@ -181,4 +187,32 @@ export function gaugePoint(value: number, cx = 60, cy = 62, r = 50): { x: number
   const clamped = Math.min(100, Math.max(0, Number.isFinite(value) ? value : 50));
   const angle = Math.PI * (1 - clamped / 100);
   return { x: Number((cx + r * Math.cos(angle)).toFixed(1)), y: Number((cy - r * Math.sin(angle)).toFixed(1)) };
+}
+
+/**
+ * Guaraníes: `₲ 6.312`, sin decimales (DESIGN.md § 5). Solo las tasas por unidad
+ * menores a ₲ 100 (peso argentino, yen) llevan dos decimales para no perder el dato: `₲ 5,23`.
+ */
+export function formatGuarani(value: number): string {
+  if (!Number.isFinite(value)) {
+    return '—';
+  }
+  const abs = Math.abs(value);
+  const digits = abs > 0 && abs < 100 ? 2 : 0;
+  return `${value < 0 ? MINUS : ''}₲${NBSP}${decimal(Math.round(value * 100) / 100, digits, digits)}`;
+}
+
+/** Fecha corta de un día publicado (`2026-12-04`): `4 de diciembre`. Sin corrimiento de zona. */
+export function formatDayMonth(isoDate?: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate ?? '');
+  if (!match) {
+    return '';
+  }
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  return new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'long' }).format(date);
+}
+
+/** Variación porcentual entre dos valores; 0 si falta el anterior. */
+export function changePercent(current: number, previous?: number): number {
+  return previous && previous > 0 && Number.isFinite(current) ? ((current - previous) / previous) * 100 : 0;
 }

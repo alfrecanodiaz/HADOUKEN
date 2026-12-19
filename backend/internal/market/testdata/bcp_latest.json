@@ -1,0 +1,8 @@
+[
+  {"date": "2026-12-04", "base": "PYG", "quote": "ARS", "rate": 0.1912},
+  {"date": "2026-12-04", "base": "PYG", "quote": "BRL", "rate": 0.000845},
+  {"date": "2026-12-04", "base": "PYG", "quote": "EUR", "rate": 0.0001363},
+  {"date": "2026-12-04", "base": "PYG", "quote": "USD", "rate": 0.000158413},
+  {"date": "2026-12-04", "base": "PYG", "quote": "PYG", "rate": 1.0},
+  {"date": "2026-12-04", "base": "PYG", "quote": "XXX", "rate": 0}
+]

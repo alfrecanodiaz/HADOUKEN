@@ -26,6 +26,12 @@ type Config struct {
 	FrankfurterAPIBase string
 	FearGreedAPIBase   string
 	AllowSignup        bool
+	// Guaraní: BCP (Frankfurter v2) y casas de cambio.
+	FrankfurterV2Base string
+	DolarPyAPIBase    string
+	VolpeAPIBase      string
+	CriptoYaAPIBase   string
+	ExchangeRefresh   time.Duration
 }
 
 func Load() (Config, error) {
@@ -55,6 +61,10 @@ func Load() (Config, error) {
 		FrankfurterAPIBase: strings.TrimRight(env("FRANKFURTER_API_BASE", "https://api.frankfurter.dev/v1"), "/"),
 		FearGreedAPIBase:   strings.TrimRight(env("FEAR_GREED_API_BASE", "https://api.alternative.me"), "/"),
 		AllowSignup:        strings.EqualFold(env("ALLOW_SIGNUP", "false"), "true"),
+		FrankfurterV2Base:  strings.TrimRight(env("FRANKFURTER_V2_API_BASE", "https://api.frankfurter.dev/v2"), "/"),
+		DolarPyAPIBase:     strings.TrimRight(env("DOLARPY_API_BASE", "https://dolar.melizeche.com/api/1.0"), "/"),
+		VolpeAPIBase:       strings.TrimRight(env("VOLPE_API_BASE", "https://cotizaciones.volpe.com.py/api"), "/"),
+		CriptoYaAPIBase:    strings.TrimRight(env("CRIPTOYA_API_BASE", "https://criptoya.com/api"), "/"),
 	}
 	if cfg.Password == "" {
 		return Config{}, fmt.Errorf("APP_PASSWORD no está configurada; define el acceso local en el archivo .env")
@@ -77,6 +87,15 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("MARKET_REFRESH_SECONDS debe ser al menos 60 para respetar la cuota del proveedor")
 	}
 	cfg.MarketRefresh = time.Duration(refreshSeconds) * time.Second
+
+	exchangeMinutes, err := positiveInt("EXCHANGE_REFRESH_MINUTES", 10)
+	if err != nil {
+		return Config{}, err
+	}
+	if exchangeMinutes < 5 {
+		return Config{}, fmt.Errorf("EXCHANGE_REFRESH_MINUTES debe ser al menos 5 para no sobrecargar las fuentes comunitarias")
+	}
+	cfg.ExchangeRefresh = time.Duration(exchangeMinutes) * time.Minute
 
 	retentionDays, err := positiveInt("HISTORY_RETENTION_DAYS", 14)
 	if err != nil {

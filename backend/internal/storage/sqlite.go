@@ -35,6 +35,7 @@ type Asset struct {
 }
 
 type FXRate struct {
+	Provider  string    `json:"provider"`
 	Base      string    `json:"base"`
 	Currency  string    `json:"currency"`
 	Rate      float64   `json:"rate"`
@@ -113,14 +114,6 @@ CREATE TABLE IF NOT EXISTS price_history (
 CREATE INDEX IF NOT EXISTS idx_price_history_recorded ON price_history(recorded_at);
 CREATE INDEX IF NOT EXISTS idx_assets_rank ON assets(rank);
 CREATE INDEX IF NOT EXISTS idx_assets_name ON assets(name);
-CREATE TABLE IF NOT EXISTS fx_rates (
-  base TEXT NOT NULL,
-  currency TEXT NOT NULL,
-  rate REAL NOT NULL,
-  rate_date TEXT NOT NULL,
-  updated_at TEXT NOT NULL,
-  PRIMARY KEY (base, currency, rate_date)
-);
 CREATE TABLE IF NOT EXISTS events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   level TEXT NOT NULL,
@@ -137,6 +130,10 @@ CREATE INDEX IF NOT EXISTS idx_events_created ON events(created_at DESC);
 	if _, err := db.Exec(accountsSchema); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("crear esquema de cuentas: %w", err)
+	}
+	if err := migrateGuarani(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("crear esquema de divisas: %w", err)
 	}
 	return &Store{db: db}, nil
 }
@@ -286,23 +283,6 @@ func (s *Store) ClearStaleRanks(ctx context.Context, recordedAt time.Time) error
 	return err
 }
 
-func (s *Store) SaveFX(ctx context.Context, rates []FXRate) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	for _, rate := range rates {
-		if _, err := tx.ExecContext(ctx, `
-INSERT INTO fx_rates(base, currency, rate, rate_date, updated_at) VALUES(?, ?, ?, ?, ?)
-ON CONFLICT(base, currency, rate_date) DO UPDATE SET rate=excluded.rate, updated_at=excluded.updated_at`,
-			rate.Base, rate.Currency, rate.Rate, rate.RateDate, rate.UpdatedAt.UTC().Format(time.RFC3339Nano)); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
-}
-
 func (s *Store) Assets(ctx context.Context, q AssetQuery) ([]Asset, int, error) {
 	pageSize := q.PageSize
 	join, where := "", "WHERE (? = '' OR name LIKE ? OR symbol LIKE ?)"
@@ -384,31 +364,6 @@ FROM assets`).Scan(&btc, &eth); err != nil {
 		summary.ETHDominance = eth / summary.MarketCap * 100
 	}
 	return summary, nil
-}
-
-func (s *Store) FX(ctx context.Context) ([]FXRate, error) {
-	rows, err := s.db.QueryContext(ctx, `
-SELECT f.base, f.currency, f.rate, f.rate_date, f.updated_at FROM fx_rates AS f
-WHERE f.rate_date = (
- SELECT MAX(latest.rate_date) FROM fx_rates AS latest
- WHERE latest.base = f.base AND latest.currency = f.currency
-)
-ORDER BY currency`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	rates := make([]FXRate, 0)
-	for rows.Next() {
-		var rate FXRate
-		var updatedAt string
-		if err := rows.Scan(&rate.Base, &rate.Currency, &rate.Rate, &rate.RateDate, &updatedAt); err != nil {
-			return nil, err
-		}
-		rate.UpdatedAt, _ = time.Parse(time.RFC3339Nano, updatedAt)
-		rates = append(rates, rate)
-	}
-	return rates, rows.Err()
 }
 
 func (s *Store) History(ctx context.Context, assetID string, since time.Time) ([]PricePoint, error) {

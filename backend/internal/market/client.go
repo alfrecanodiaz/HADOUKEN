@@ -261,6 +261,7 @@ func (c *FrankfurterClient) Latest(ctx context.Context) ([]storage.FXRate, error
 			continue
 		}
 		rates = append(rates, storage.FXRate{
+			Provider:  storage.ProviderECB,
 			Base:      data.Base,
 			Currency:  currency,
 			Rate:      rate,

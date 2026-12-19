@@ -1,6 +1,6 @@
 # Plan de infraestructura, datos y dependencias · Hadouken
 
-Actualizado: 8 de diciembre de 2026 · rama `ken`
+Actualizado: 19 de diciembre de 2026 · rama `ken`
 
 **En una frase:** pasar de un panel privado que duerme en el plan gratuito de Render a un servicio
 siempre encendido con Postgres gestionado, cuentas propias con Google y Facebook, y cotizaciones
@@ -93,6 +93,14 @@ oficial; **a confirmar** = dato de terceros o sin acceso.
 | Frankfurter v1 (BCE) | 30+ monedas contra el euro | Público | Verificado (lo usamos hoy) | Respaldo para monedas que el BCP no publica |
 | ComparaCambios, DolarApi (Paraguay) | — | — | No respondieron | Descartados por ahora |
 
+**Implementado (19/12/2026, rama `ken`):** clientes en `backend/internal/market/guarani.go`, pizarra en
+`board.go`, tablas `fx_rates` (con `provider`) y `exchange_quotes` en `storage/guarani.go`, endpoints
+`/api/v1/fx`, `/api/v1/fx/{moneda}/history` y `/api/v1/exchanges`, y sección «Guaraní» en el inicio. Los
+parsers se probaron con respuestas de ejemplo armadas a partir del código abierto de cada proveedor
+(`backend/internal/market/testdata`): el entorno donde se hizo no tenía salida a esos dominios, así que
+falta confirmar contra las APIs en vivo antes de publicar (en especial el formato de fecha de Volpe y los
+campos de CriptoYa).
+
 Las fuentes comunitarias (DolarPy, Volpe) leen las páginas de cada casa: guardamos cada dato con su hora
 y su fuente, mostramos «dato viejo» si pasan 3 h y usamos la otra fuente como respaldo. Antes de un uso
 comercial conviene escribirles a los autores.
@@ -168,7 +176,7 @@ al cambiar de pestaña y al abrir el detalle de un activo. Todo se apaga con `pr
 | Fase | Contenido | Depende de |
 | --- | --- | --- |
 | 1 · Hecho | Diseño «Claro mercado», favoritos, cuentas con correo, miedo y codicia | — |
-| 2 · En curso | Desplazamiento suave y animaciones; guaraní oficial (BCP) y casas de cambio | — |
+| 2 · Hecho (verificación en vivo pendiente) | Desplazamiento suave y animaciones; guaraní oficial (BCP) y casas de cambio | — |
 | 3 | Migración a Postgres, sesiones en base, deploy en Render Starter + Neon | Decisiones 1 y 2 |
 | 4 | Login con Google y Facebook; páginas legales; correo de verificación y recuperación | 3, decisiones 3, 4 y 5 |
 | 5 | Historial y gráficos por rango (CoinGecko `market_chart`), precios en ₲ | 3 (y plan CoinGecko) |

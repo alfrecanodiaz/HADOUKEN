@@ -11,6 +11,9 @@ import {
   formatAbsPercent,
   formatShare,
   gaugePoint,
+  formatGuarani,
+  formatDayMonth,
+  changePercent,
 } from './format';
 
 const plain = (text: string) => text.replaceAll(NBSP, ' ');
@@ -75,5 +78,23 @@ describe('format', () => {
     expect(gaugePoint(0)).toEqual({ x: 10, y: 62 });
     expect(gaugePoint(50)).toEqual({ x: 60, y: 12 });
     expect(gaugePoint(100)).toEqual({ x: 110, y: 62 });
+  });
+
+  it('formatea guaraníes sin decimales y con espacio duro', () => {
+    expect(formatGuarani(6312.61)).toBe(`₲${NBSP}6.313`);
+    expect(plain(formatGuarani(6312))).toBe('₲ 6.312');
+    expect(plain(formatGuarani(1250000))).toBe('₲ 1.250.000');
+    expect(plain(formatGuarani(5.234))).toBe('₲ 5,23');
+    expect(formatGuarani(Number.NaN)).toBe('—');
+  });
+
+  it('formatea el día publicado sin correrse de zona', () => {
+    expect(formatDayMonth('2026-12-04')).toBe('4 de diciembre');
+    expect(formatDayMonth('')).toBe('');
+  });
+
+  it('calcula la variación diaria', () => {
+    expect(changePercent(110, 100)).toBeCloseTo(10);
+    expect(changePercent(110)).toBe(0);
   });
 });

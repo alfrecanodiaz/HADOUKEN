@@ -1,0 +1,19 @@
+{
+  "firstQueryResult": "2026-12-04T14:10:02.000+00:00",
+  "lastQueryResult": "2026-12-04T14:12:40.000+00:00",
+  "count": 4,
+  "data": [
+    {"id": 101, "place": {"id": 1, "code": "CHACO", "name": "Cambios Chaco", "type": "BUREAU"},
+     "branch": {"id": 11, "latitude": -25.2844, "longitude": -57.6337, "phoneNumber": "021 000 000", "email": null, "image": null, "name": "Casa Central", "schedule": "Lunes a viernes 8 a 17", "remoteCode": "1"},
+     "queryId": 9, "queryDate": "2026-12-04T14:12:40.000+00:00", "queryDetailId": 101, "salePrice": 6348, "purchasePrice": 6272},
+    {"id": 102, "place": {"id": 1, "code": "CHACO", "name": "Cambios Chaco", "type": "BUREAU"},
+     "branch": {"id": 12, "latitude": -25.30, "longitude": -57.58, "name": "Shopping del Sol", "schedule": null, "remoteCode": "2"},
+     "queryId": 9, "queryDate": "2026-12-04T14:12:40.000+00:00", "queryDetailId": 102, "salePrice": 6352, "purchasePrice": 6268},
+    {"id": 103, "place": {"id": 2, "code": "MAXI", "name": "Maxicambios", "type": "BUREAU"},
+     "branch": null,
+     "queryId": 9, "queryDate": 1764857560000, "queryDetailId": 103, "salePrice": 6344, "purchasePrice": 6281},
+    {"id": 104, "place": {"id": 5, "code": "AMAMBAY", "name": "Cambios Amambay", "type": "BUREAU"},
+     "branch": null,
+     "queryId": 9, "queryDate": "2026-12-04T14:10:02.000+00:00", "queryDetailId": 104, "salePrice": 0, "purchasePrice": 0}
+  ]
+}

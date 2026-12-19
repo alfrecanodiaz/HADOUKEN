@@ -10,11 +10,14 @@ import {
   ViewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { forkJoin, of, Subscription } from 'rxjs';
+import { catchError, forkJoin, of, Subscription } from 'rxjs';
 import { MarketService } from './market.service';
 import {
   buildHeadline,
+  changePercent,
   currencyName,
+  formatDayMonth,
+  formatGuarani,
   formatAbsPercent,
   formatCompact,
   formatCount,
@@ -27,9 +30,24 @@ import {
   gaugePoint,
   Headline,
   linePath,
+  trendClass,
   trendDirection,
 } from './format';
-import { Asset, AssetSort, Dashboard, EventItem, FearGreed, FXRate, HistoryPoint, Session } from './models';
+import {
+  Asset,
+  AssetSort,
+  BoardRow,
+  Dashboard,
+  EventItem,
+  ExchangeBoard,
+  FearGreed,
+  FXList,
+  FXPoint,
+  FXQuote,
+  FXRate,
+  HistoryPoint,
+  Session,
+} from './models';
 
 /** Unidad del conversor: cuántas unidades de ella equivalen a 1 USD. */
 interface ConverterUnit {
@@ -37,6 +55,28 @@ interface ConverterUnit {
   label: string;
   perUsd: number;
 }
+
+type BoardSortKey = 'sell' | 'buy' | 'name' | 'time';
+
+/** Monedas con pizarra de casas de cambio (sección «Guaraní»). */
+const BOARD_CURRENCIES: { code: string; label: string }[] = [
+  { code: 'USD', label: 'Dólar' },
+  { code: 'BRL', label: 'Real' },
+  { code: 'ARS', label: 'Peso argentino' },
+  { code: 'EUR', label: 'Euro' },
+  { code: 'USDT', label: 'Dólar cripto' },
+];
+
+/** Monedas del widget «Guaraní hoy», en orden de consulta en Paraguay. */
+const WIDGET_CURRENCIES = ['USD', 'BRL', 'ARS', 'EUR', 'UYU'];
+
+const SHORT_NAMES: Record<string, string> = {
+  USD: 'Dólar',
+  BRL: 'Real',
+  ARS: 'Peso argentino',
+  EUR: 'Euro',
+  UYU: 'Peso uruguayo',
+};
 
 type MarketTab = 'top' | 'favorites' | 'gainers' | 'losers' | 'volume';
 
@@ -83,7 +123,22 @@ export class App implements OnInit, AfterViewInit, OnDestroy {
   topAssets: Asset[] = [];
   convAmount = '1000';
   convFrom = 'USD';
-  convTo = 'EUR';
+  convTo = 'PYG';
+  /** Guaraní: tipo de cambio oficial del BCP, pizarra de casas e histórico. */
+  bcp: FXList | null = null;
+  board: ExchangeBoard | null = null;
+  boardCurrency = 'USD';
+  boardLoading = false;
+  boardSort: { key: BoardSortKey; dir: 1 | -1 } = { key: 'sell', dir: 1 };
+  fxHistory: FXPoint[] = [];
+  fxHistoryDays = 90;
+  fxHistoryLoading = false;
+  readonly boardCurrencies = BOARD_CURRENCIES;
+  readonly historyRanges: { days: number; label: string }[] = [
+    { days: 30, label: '30 d' },
+    { days: 90, label: '90 d' },
+    { days: 365, label: '1 año' },
+  ];
   readonly tabs: { id: MarketTab; label: string }[] = [
     { id: 'top', label: 'Top' },
     { id: 'favorites', label: 'Favoritos' },
@@ -96,6 +151,7 @@ export class App implements OnInit, AfterViewInit, OnDestroy {
     { id: 'mercado', label: 'Inicio' },
     { id: 'resumen', label: 'Resumen' },
     { id: 'cripto', label: 'Cripto' },
+    { id: 'divisas', label: 'Guaraní' },
   ];
   currentSection = 'mercado';
   /** La barra superior se esconde al bajar y reaparece al subir (como en los sitios de mercado). */
@@ -114,6 +170,10 @@ export class App implements OnInit, AfterViewInit, OnDestroy {
   readonly formatTime = formatTime;
   readonly trendDirection = trendDirection;
   readonly currencyName = currencyName;
+  readonly formatGuarani = formatGuarani;
+  readonly formatDayMonth = formatDayMonth;
+  readonly formatPercentValue = formatPercent;
+  readonly trendClass = trendClass;
   @ViewChild('searchInput') private searchInput?: ElementRef<HTMLInputElement>;
   @ViewChild('siteHeader') private set siteHeader(ref: ElementRef<HTMLElement> | undefined) {
     this.headerObserver?.disconnect();
@@ -351,6 +411,9 @@ export class App implements OnInit, AfterViewInit, OnDestroy {
     this.losers = [];
     this.events = [];
     this.fxRates = [];
+    this.bcp = null;
+    this.board = null;
+    this.fxHistory = [];
     this.favoriteIds = new Set();
     this.expandedId = null;
     this.history = [];
@@ -380,10 +443,21 @@ export class App implements OnInit, AfterViewInit, OnDestroy {
       losers: this.market.assets(1, 2, '', 'losers'),
       favorites: this.market.favorites(),
       events: this.session?.is_admin ? this.market.events() : of({ items: [] as EventItem[] }),
+      // El guaraní no frena al resto del panel si su endpoint falla.
+      bcp: this.market.fx().pipe(catchError(() => of(null))),
+      board: this.market.exchanges(this.boardCurrency).pipe(catchError(() => of(null))),
     }).subscribe({
-      next: ({ dashboard, assets, gainers, losers, favorites, events }) => {
+      next: ({ dashboard, assets, gainers, losers, favorites, events, bcp, board }) => {
         this.dashboard = dashboard;
         this.fxRates = dashboard.fx;
+        const firstBcp = !this.bcp?.items.length && !!bcp?.items.length;
+        this.bcp = bcp ?? this.bcp;
+        if (board && board.currency === this.boardCurrency) {
+          this.board = board;
+        }
+        if (firstBcp) {
+          this.loadFxHistory();
+        }
         this.assets = assets.items;
         this.totalAssets = assets.total;
         this.gainers = gainers.items;
@@ -584,10 +658,192 @@ export class App implements OnInit, AfterViewInit, OnDestroy {
     return this.fxRates[0]?.rate_date ?? '';
   }
 
+  // ---------------------------------------------------------------- Guaraní
+
+  private bcpRate(code: string): FXQuote | undefined {
+    return this.bcp?.items.find((item) => item.base === code);
+  }
+
+  /** Filas del widget «Guaraní hoy» (BCP, guaraníes por unidad). */
+  get guaraniRates(): FXQuote[] {
+    const items = this.bcp?.items ?? [];
+    return WIDGET_CURRENCIES.map((code) => items.find((item) => item.base === code)).filter(
+      (item): item is FXQuote => !!item,
+    );
+  }
+
+  shortCurrencyName(code: string): string {
+    return SHORT_NAMES[code] ?? currencyName(code);
+  }
+
+  get bcpSourceLabel(): string {
+    return this.bcpDate ? `Oficial BCP vía Frankfurter, ${this.bcpDate}.` : 'Oficial BCP vía Frankfurter.';
+  }
+
+  get bcpDate(): string {
+    return formatDayMonth(this.bcp?.rate_date);
+  }
+
+  fxChange(rate: FXQuote): number {
+    return changePercent(rate.rate, rate.prev_rate);
+  }
+
+  /** Tasa oficial del BCP de la moneda elegida en la pizarra (no existe para USDT). */
+  get boardOfficial(): FXQuote | undefined {
+    return this.bcpRate(this.boardCurrency);
+  }
+
+  get boardCurrencyLabel(): string {
+    return this.boardCurrencies.find((item) => item.code === this.boardCurrency)?.label ?? this.boardCurrency;
+  }
+
+  selectBoardCurrency(code: string): void {
+    if (this.boardCurrency === code) {
+      return;
+    }
+    this.boardCurrency = code;
+    this.boardLoading = true;
+    this.render();
+    this.market.exchanges(code).subscribe({
+      next: (board) => {
+        if (board.currency === this.boardCurrency) {
+          this.board = board;
+          this.boardLoading = false;
+          this.render();
+        }
+      },
+      error: () => {
+        this.board = null;
+        this.boardLoading = false;
+        this.render();
+      },
+    });
+    this.loadFxHistory();
+  }
+
+  sortBoard(key: BoardSortKey): void {
+    this.boardSort =
+      this.boardSort.key === key
+        ? { key, dir: this.boardSort.dir === 1 ? -1 : 1 }
+        : { key, dir: key === 'buy' || key === 'time' ? -1 : 1 };
+  }
+
+  ariaSort(key: BoardSortKey): 'ascending' | 'descending' | 'none' {
+    if (this.boardSort.key !== key) {
+      return 'none';
+    }
+    return this.boardSort.dir === 1 ? 'ascending' : 'descending';
+  }
+
+  /** Pizarra ordenada; los datos viejos siempre al final. */
+  get boardRows(): BoardRow[] {
+    const { key, dir } = this.boardSort;
+    const value = (row: BoardRow): number | string => {
+      switch (key) {
+        case 'buy':
+          return row.buy || (dir === 1 ? Infinity : -Infinity);
+        case 'sell':
+          return row.sell || (dir === 1 ? Infinity : -Infinity);
+        case 'time':
+          return row.quoted_at;
+        default:
+          return row.name.toLowerCase();
+      }
+    };
+    return [...(this.board?.houses ?? [])].sort((a, b) => {
+      if (a.stale !== b.stale) {
+        return a.stale ? 1 : -1;
+      }
+      const va = value(a);
+      const vb = value(b);
+      return va < vb ? -dir : va > vb ? dir : a.name.localeCompare(b.name, 'es');
+    });
+  }
+
+  boardSourcesLabel(): string {
+    return (this.board?.sources ?? [])
+      .map((source) => `${source.name} ${formatTime(source.quoted_at)}${source.stale ? ' (dato viejo)' : ''}`)
+      .join(' · ');
+  }
+
+  setHistoryDays(days: number): void {
+    if (this.fxHistoryDays !== days) {
+      this.fxHistoryDays = days;
+      this.loadFxHistory();
+    }
+  }
+
+  private loadFxHistory(): void {
+    const currency = this.boardCurrency;
+    if (currency === 'USDT') {
+      this.fxHistory = [];
+      this.render();
+      return;
+    }
+    this.fxHistoryLoading = true;
+    this.market.fxHistory(currency, this.fxHistoryDays).subscribe({
+      next: (result) => {
+        if (result.currency === this.boardCurrency) {
+          this.fxHistory = result.items;
+        }
+        this.fxHistoryLoading = false;
+        this.render();
+      },
+      error: () => {
+        this.fxHistory = [];
+        this.fxHistoryLoading = false;
+        this.render();
+      },
+    });
+  }
+
+  get fxHistoryPath(): string {
+    return linePath(
+      this.fxHistory.map((point) => point.rate),
+      1000,
+      200,
+      8,
+    );
+  }
+
+  get fxHistoryUp(): boolean {
+    const points = this.fxHistory;
+    return points.length < 2 || points[points.length - 1].rate >= points[0].rate;
+  }
+
+  get fxHistoryRange(): { min: number; max: number; from: string; to: string; change: number } | null {
+    const points = this.fxHistory;
+    if (points.length < 2) {
+      return null;
+    }
+    const rates = points.map((point) => point.rate);
+    return {
+      min: Math.min(...rates),
+      max: Math.max(...rates),
+      from: formatDayMonth(points[0].date),
+      to: formatDayMonth(points[points.length - 1].date),
+      change: changePercent(points[points.length - 1].rate, points[0].rate),
+    };
+  }
+
+  // -------------------------------------------------------------- Conversor
+
   get converterUnits(): ConverterUnit[] {
     const units: ConverterUnit[] = [{ code: 'USD', label: 'USD · Dólar', perUsd: 1 }];
+    // Guaraní y monedas del BCP primero: es la fuente oficial para Paraguay.
+    const usdPyg = this.bcpRate('USD')?.rate;
+    if (usdPyg) {
+      units.push({ code: 'PYG', label: 'PYG · Guaraní', perUsd: usdPyg });
+      for (const rate of this.bcp?.items ?? []) {
+        if (rate.base !== 'USD' && rate.rate > 0) {
+          units.push({ code: rate.base, label: `${rate.base} · ${currencyName(rate.base)}`, perUsd: usdPyg / rate.rate });
+        }
+      }
+    }
     for (const rate of this.fxRates) {
-      units.push({ code: rate.currency, label: `${rate.currency} · ${currencyName(rate.currency)}`, perUsd: rate.rate });
+      if (!units.some((unit) => unit.code === rate.currency)) {
+        units.push({ code: rate.currency, label: `${rate.currency} · ${currencyName(rate.currency)}`, perUsd: rate.rate });
+      }
     }
     for (const asset of this.topAssets) {
       if (asset.price > 0 && !units.some((unit) => unit.code === asset.symbol)) {
@@ -605,7 +861,25 @@ export class App implements OnInit, AfterViewInit, OnDestroy {
     if (!from || !to || !Number.isFinite(amount)) {
       return '—';
     }
-    return formatNumber((amount / from.perUsd) * to.perUsd);
+    const result = (amount / from.perUsd) * to.perUsd;
+    // Guaraníes sin decimales (DESIGN.md § 5).
+    return to.code === 'PYG' ? formatCount(Math.round(result)) : formatNumber(result);
+  }
+
+  /** Fuente del conversor según las monedas elegidas. */
+  get converterSource(): string {
+    const codes = [this.convFrom, this.convTo];
+    const parts: string[] = [];
+    if (this.bcp?.items.length && codes.some((code) => code === 'PYG' || this.bcpRate(code))) {
+      parts.push(`BCP ${this.bcpDate}`.trim());
+    }
+    if (codes.some((code) => this.topAssets.some((asset) => asset.symbol === code))) {
+      parts.push(this.marketSource);
+    }
+    if (codes.some((code) => !this.bcpRate(code) && this.fxRates.some((rate) => rate.currency === code))) {
+      parts.push('Frankfurter (BCE)');
+    }
+    return parts.join(' · ');
   }
 
   swapConverter(): void {

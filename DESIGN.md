@@ -115,6 +115,8 @@ nuevo no redefine botones, campos ni tarjetas.
 | `.card-ink` | Tarjeta oscura | Fondo `ink`; máximo una por vista, para estado o acción destacada. |
 | `.field` | Campo con rótulo | `<label>` arriba (13 px, `ink-muted`) y control de 52 px, `radius-md`. |
 | `.chip-up` / `.chip-down` / `.chip-flat` | Variación | Píldora con fondo suave y texto de 14 px / 600. |
+| `.chip-sm` | Variación compacta | Se suma a `.chip-*` junto a una cifra en listas y tarjetas (13 px). Sobre la tarjeta oscura, la variación va siempre en chip (el texto `up`/`down` no llega al contraste sobre `ink`). |
+| `.tag` (+ `.tag-warn`) | Etiqueta de estado | Píldora de 13 px: `accent` sobre `accent-soft` para «Mejor» (precio destacado de una pizarra); `warn` para «Dato viejo». No es una variación: sin signo ni triángulo. |
 | `.notice` (+ `-warn` / `-error`) | Aviso | Bloque con fondo suave, sin iconos de alarma. |
 | `.eyebrow` | Línea de contexto | 14 px `ink-muted` sobre un titular (fecha, actualización). |
 | `.num` | Cifras | Tabulares. |
@@ -152,6 +154,16 @@ nuevo no redefine botones, campos ni tarjetas.
   sin recargar. La cabecera (barra global + navegación) es fija: se esconde al bajar y vuelve al subir.
   Con 1200 px o más el encabezado de la tabla queda fijo debajo de ella. Pasados 700 px aparece el botón
   «Volver arriba». Al cambiar de pestaña la tabla baja su opacidad mientras carga, en vez de vaciarse.
+- **Sección «Guaraní»** (ancla `#divisas`, en la navegación superior e inferior): pestañas de moneda
+  (USD, BRL, ARS, EUR, USDT) → tres tarjetas (oficial BCP con variación diaria, mejor compra, mejor venta,
+  con cifra `--text-figure`) → pizarra de casas ordenable (casa, compra, venta, hora, fuente; encabezados
+  como botones con `aria-sort`) junto al gráfico histórico del BCP (30 d, 90 d, 1 año). El mejor precio va
+  en `accent` con `.tag` «Mejor»; los datos con más de 3 h llevan `.tag-warn` «Dato viejo» y van al final.
+  Debajo, las referencias (BCP y DNIT), la explicación «Compra: lo que la casa te paga. Venta: lo que te
+  cobra.» y las fuentes con su hora. En celular la hora y la fuente pasan debajo del nombre.
+- **Widget «Guaraní hoy»** (`card-ink`): USD, BRL, ARS, EUR y UYU en guaraníes según el BCP, con la variación
+  contra el día hábil anterior en `.chip-sm`. El conversor ofrece PYG con la tasa del BCP y nombra la fuente
+  de las monedas elegidas.
 - **Subas y bajas** se calculan dentro del top 100 por capitalización, para no mostrar activos sin liquidez.
 - **Estados:** vacío = frase que explica qué falta y qué va a pasar; carga = el mismo layout con
   «Actualizando…»; error = `.notice-error` con el motivo en lenguaje llano.
@@ -162,10 +174,14 @@ nuevo no redefine botones, campos ni tarjetas.
 - Números con formato `es-PY`: punto de miles y coma decimal (`$46.980,00`, `+7,87 %`). Entre el número y su unidad
   (`%`, `M`, `mil M`, `billones`, `d`, `h`) va un **espacio duro** (`NBSP` de `format.ts` o `&nbsp;`) para que no se corten.
 - Todo formato sale de [`frontend/src/app/format.ts`](frontend/src/app/format.ts); no se usa `Intl` ni `toFixed` suelto en componentes.
+- Guaraníes con `formatGuarani` (`format.ts`): `₲ 6.312`, sin decimales y con espacio duro. Solo una tasa por
+  unidad menor a ₲ 100 (peso argentino, yen) lleva dos decimales para no perder el dato: `₲ 5,23`. Los montos
+  convertidos a PYG van sin decimales.
 - Montos grandes: `M` = millones, `mil M` = miles de millones, `billones` = 10¹². Nunca `B` (en español
   «billón» es 10¹² y genera confusión).
 - Fechas: «Domingo 6 de diciembre» y horas de 24 h (`23:23`).
-- Siempre se nombra la fuente del dato (CoinGecko, Binance, Frankfurter/BCE, alternative.me, BCP).
+- Siempre se nombra la fuente del dato (CoinGecko, Binance, Frankfurter/BCE, BCP vía Frankfurter, DolarPy,
+  Cotizaciones Volpe, CriptoYa, alternative.me), y en las pizarras también la hora de cada dato.
 - Pie fijo: «Datos informativos, no asesoramiento financiero».
 
 ## 6. Accesibilidad

@@ -37,6 +37,7 @@ export interface Asset {
 }
 
 export interface FXRate {
+  provider?: string;
   base: string;
   currency: string;
   rate: number;
@@ -56,6 +57,10 @@ export interface SyncStatus {
   fx_error?: string;
   fear_greed?: FearGreed;
   refresh_seconds: number;
+  bcp_last_success?: string;
+  bcp_error?: string;
+  exchange_sources?: Record<string, { last_attempt?: string; last_success?: string; error?: string; quotes: number }>;
+  exchange_refresh_minutes?: number;
 }
 
 export interface Dashboard {
@@ -102,4 +107,66 @@ export interface History {
 
 export interface FavoriteList {
   items: string[];
+}
+
+/** Tasa del BCP: guaraníes por unidad de `base` (currency = PYG). */
+export interface FXQuote extends FXRate {
+  prev_rate?: number;
+  prev_date?: string;
+}
+
+export interface FXList {
+  provider: string;
+  source: string;
+  rate_date: string;
+  items: FXQuote[];
+  last_success?: string;
+  error?: string;
+}
+
+export interface FXPoint {
+  date: string;
+  rate: number;
+}
+
+export interface FXHistory {
+  provider: string;
+  source: string;
+  currency: string;
+  days: number;
+  items: FXPoint[];
+}
+
+export interface BoardRow {
+  house: string;
+  name: string;
+  branch?: string;
+  branches: number;
+  buy: number;
+  sell: number;
+  quoted_at: string;
+  source: string;
+  source_name: string;
+  stale: boolean;
+  best_buy: boolean;
+  best_sell: boolean;
+  alt_source?: string;
+}
+
+export interface BoardSource {
+  source: string;
+  name: string;
+  quoted_at: string;
+  stale: boolean;
+}
+
+/** Pizarra de casas de cambio de una moneda (GET /api/v1/exchanges). */
+export interface ExchangeBoard {
+  currency: string;
+  houses: BoardRow[];
+  references: BoardRow[];
+  best_buy?: BoardRow;
+  best_sell?: BoardRow;
+  sources: BoardSource[];
+  stale: boolean;
 }

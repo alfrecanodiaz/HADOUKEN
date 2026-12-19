@@ -753,11 +753,261 @@
   padding-block: var(--space-6) var(--space-10);
 }
 
+// Widget «Guaraní hoy»
+.fx-value {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.link-inverse {
+  color: var(--color-ink-inverse);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+// Sección «Guaraní»: oficial BCP, pizarra de casas e histórico
+.guarani {
+  margin-top: var(--space-10);
+  scroll-margin-top: var(--space-6);
+}
+
+.section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+
+  h2 {
+    font-size: var(--text-h2);
+  }
+
+  .tab {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+    padding-block: var(--space-1);
+  }
+}
+
+.tab-note {
+  font-size: var(--text-caption);
+  font-weight: 400;
+  color: var(--color-ink-muted);
+}
+
+.tab.is-active .tab-note {
+  color: inherit;
+}
+
+.guarani-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.summary-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-5);
+
+  h3 {
+    font-family: var(--font-body);
+    font-weight: 600;
+  }
+
+  .caption {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+}
+
+.figure {
+  font-family: var(--font-display);
+  font-size: var(--text-figure);
+  font-weight: 600;
+  line-height: var(--leading-tight);
+}
+
+.guarani-notice {
+  margin-bottom: var(--space-4);
+}
+
+.guarani-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: start;
+  gap: var(--space-4);
+}
+
+.board {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.board-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-small);
+
+  tbody {
+    transition: opacity var(--dur-fast) var(--ease-out);
+  }
+
+  &.is-switching tbody {
+    opacity: 0.45;
+  }
+
+  th {
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--color-border);
+    text-align: right;
+    font-size: var(--text-caption);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  td {
+    height: var(--row-h);
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--color-border);
+    text-align: right;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  tbody tr:last-child td {
+    border-bottom: 0;
+  }
+
+  tbody tr:hover td {
+    background: var(--color-surface-muted);
+  }
+
+  .col-house {
+    text-align: left;
+  }
+
+  .is-best {
+    color: var(--color-accent);
+    font-weight: 600;
+  }
+
+  // La etiqueta «Mejor» va debajo de la cifra para no ensanchar la columna.
+  td > .tag {
+    display: flex;
+    width: max-content;
+    margin: var(--space-1) 0 0 auto;
+  }
+
+  .is-stale .house-name,
+  .is-stale .num:not(.muted) {
+    color: var(--color-ink-muted);
+  }
+
+  .empty {
+    text-align: center;
+    white-space: normal;
+  }
+}
+
+.sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--touch-min);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--color-accent);
+  }
+}
+
+.sort-mark {
+  display: inline-block;
+  min-width: 1ch;
+}
+
+.house-name {
+  display: block;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.house-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  white-space: normal;
+}
+
+// En pantalla ancha la hora y la fuente tienen su columna; en celular van bajo el nombre.
+.house-time {
+  display: none;
+}
+
+.board-refs {
+  margin: 0;
+}
+
+.history-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-5);
+
+  h3 {
+    font-size: var(--text-nav);
+  }
+
+  .chart {
+    height: 180px;
+  }
+
+  .caption {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+  }
+}
+
+.history-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
 // Con pantalla ancha la tabla entra entera: se recorta con clip (que no crea contenedor de
 // scroll) y el encabezado queda fijo bajo la cabecera, como en los sitios de mercado.
 @media (min-width: 1200px) {
   .table-wrap {
     overflow-x: clip;
+  }
+
+  // La pizarra comparte fila con el gráfico: conserva su scroll horizontal.
+  .table-wrap.board-wrap {
+    overflow-x: auto;
   }
 
   .market-table th {
@@ -813,6 +1063,10 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .guarani-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .market-table {
     .col-1h,
     .col-vol {
@@ -848,6 +1102,47 @@
 
   .widgets {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .guarani-summary {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+
+  .section-head .tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    width: 100%;
+
+    .tab {
+      flex: none;
+    }
+  }
+
+  .board-table {
+    .col-time,
+    .col-source {
+      display: none;
+    }
+
+    td,
+    th {
+      padding-inline: var(--space-2);
+    }
+
+    .tag {
+      display: flex;
+      width: max-content;
+      margin: var(--space-1) 0 0 auto;
+    }
+  }
+
+  .house-name {
+    max-width: 150px;
+  }
+
+  .house-time {
+    display: inline;
   }
 
   .hero-pills {

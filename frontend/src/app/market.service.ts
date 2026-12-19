@@ -6,6 +6,9 @@ import {
   FavoriteList,
   PublicConfig,
   EventList,
+  ExchangeBoard,
+  FXHistory,
+  FXList,
   History,
   PaginatedAssets,
   Session,
@@ -78,6 +81,29 @@ export class MarketService {
       `${this.base}/assets/${encodeURIComponent(assetId)}/history`,
       { params, ...withCredentials },
     );
+  }
+
+  /** Tipo de cambio oficial del BCP (guaraníes por unidad) con el día anterior. */
+  fx(provider = 'BCP') {
+    return this.http.get<FXList>(`${this.base}/fx`, {
+      params: new HttpParams().set('provider', provider),
+      ...withCredentials,
+    });
+  }
+
+  fxHistory(currency: string, days: number) {
+    return this.http.get<FXHistory>(`${this.base}/fx/${encodeURIComponent(currency)}/history`, {
+      params: new HttpParams().set('days', days),
+      ...withCredentials,
+    });
+  }
+
+  /** Pizarra de casas de cambio de una moneda. */
+  exchanges(currency: string) {
+    return this.http.get<ExchangeBoard>(`${this.base}/exchanges`, {
+      params: new HttpParams().set('currency', currency),
+      ...withCredentials,
+    });
   }
 
   events() {

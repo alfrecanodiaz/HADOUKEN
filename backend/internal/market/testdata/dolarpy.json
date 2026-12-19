@@ -1,0 +1,18 @@
+{
+    "dolarpy": {
+        "bcp": {"compra": 6305.0, "referencial_diario": 6312.61, "venta": 6320.0},
+        "bonanza": {"compra": 6250.0, "venta": 6330.0},
+        "cambiosalberdi": {"compra": 6260.0, "venta": 6340.0},
+        "cambioschaco": {"compra": 6270.0, "venta": 6350.0},
+        "continental": {"compra": 6200.0, "venta": 6400.0},
+        "eurocambios": {"compra": 0, "venta": 0},
+        "familiar": {"compra": 6210.0, "venta": 6390.0},
+        "gnbfusion": {"compra": "6.220,00", "venta": "6.380,00"},
+        "lamoneda": {"compra": 6265.0, "venta": 6335.0},
+        "maxicambios": {"compra": 6280.0, "venta": 6345.0},
+        "mundialcambios": {"compra": 6255.0, "venta": 6342.0},
+        "mydcambios": {"compra": 6275.0, "venta": 6338.0},
+        "set": {"compra": 6290.0, "venta": 6310.0}
+    },
+    "updated": "2026-12-04 11:20:00"
+}

@@ -70,4 +70,53 @@ describe('App', () => {
     const button = fixture.nativeElement.querySelector('.login-submit') as HTMLButtonElement;
     expect(button.textContent).toContain('Crear cuenta');
   });
+
+  it('muestra el guaraní del BCP y la pizarra con la mejor venta marcada', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.autoDetectChanges();
+    await fixture.whenStable();
+    http.expectOne('/api/v1/session').flush({ username: 'ana@example.com', is_admin: false });
+    await fixture.whenStable();
+
+    const row = (house: string, name: string, buy: number, sell: number, best: Partial<{ best_buy: boolean; best_sell: boolean }> = {}) => ({
+      house, name, branches: 1, buy, sell, quoted_at: '2026-12-04T14:20:00Z', source: 'dolarpy',
+      source_name: 'DolarPy', stale: false, best_buy: false, best_sell: false, ...best,
+    });
+    for (const request of http.match(() => true)) {
+      const url = request.request.url;
+      if (url === '/api/v1/dashboard') {
+        request.flush({ summary: { assets: 0, market_cap: 0, volume_24h: 0, btc_dominance: 0, eth_dominance: 0, updated_at: '' }, fx: [], sync: { coingecko_configured: true, market_assets: 0, market_complete: false, refresh_seconds: 60 } });
+      } else if (url === '/api/v1/assets') {
+        request.flush({ items: [], total: 0, page: 1, page_size: 50 });
+      } else if (url === '/api/v1/favorites') {
+        request.flush({ items: [] });
+      } else if (url === '/api/v1/fx') {
+        request.flush({ provider: 'BCP', source: 'BCP', rate_date: '2026-12-04', items: [
+          { provider: 'BCP', base: 'USD', currency: 'PYG', rate: 6312.61, rate_date: '2026-12-04', updated_at: '', prev_rate: 6300, prev_date: '2026-12-03' },
+        ] });
+      } else if (url === '/api/v1/exchanges') {
+        const sell = row('bonanza', 'Bonanza Cambios', 6250, 6330, { best_sell: true });
+        const buy = row('maxi', 'Maxicambios', 6280, 6345, { best_buy: true });
+        request.flush({ currency: 'USD', houses: [sell, buy], references: [], best_buy: buy, best_sell: sell, sources: [], stale: false });
+      } else if (!request.cancelled) {
+        request.flush({});
+      }
+    }
+    await fixture.whenStable();
+    http.match((req) => req.url.includes('/history')).forEach((req) => req.flush({ provider: 'BCP', source: 'BCP', currency: 'USD', days: 90, items: [] }));
+    await fixture.whenStable();
+
+    const page = fixture.nativeElement as HTMLElement;
+    const widget = page.querySelector('#guarani-hoy')!.textContent!.replaceAll('\u00a0', ' ');
+    expect(widget).toContain('₲ 6.313');
+    expect(widget).toContain('+0,20 %');
+    const rows = page.querySelectorAll('#divisas .board-table tbody tr');
+    expect(rows.length).toBe(2);
+    expect(rows[0].textContent).toContain('Bonanza Cambios');
+    expect(rows[0].querySelector('.is-best')?.textContent).toContain('Mejor');
+
+    const app = fixture.componentInstance;
+    app.convAmount = '10';
+    expect(app.converterResult).toBe('63.126');
+  });
 });

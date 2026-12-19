@@ -41,6 +41,9 @@ func New(store *storage.Store, auth *security.Auth, syncer *market.Syncer, allow
 	mux.Handle("GET /api/v1/dashboard", api.requireAuth(http.HandlerFunc(api.dashboard)))
 	mux.Handle("GET /api/v1/assets", api.requireAuth(http.HandlerFunc(api.assets)))
 	mux.Handle("GET /api/v1/assets/{id}/history", api.requireAuth(http.HandlerFunc(api.history)))
+	mux.Handle("GET /api/v1/fx", api.requireAuth(http.HandlerFunc(api.fx)))
+	mux.Handle("GET /api/v1/fx/{currency}/history", api.requireAuth(http.HandlerFunc(api.fxHistory)))
+	mux.Handle("GET /api/v1/exchanges", api.requireAuth(http.HandlerFunc(api.exchanges)))
 	mux.Handle("GET /api/v1/events", api.requireAuth(http.HandlerFunc(api.events)))
 	mux.Handle("/", api.static())
 	return securityHeaders(mux)
@@ -190,7 +193,7 @@ func (a *API) dashboard(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "No se pudo leer el resumen")
 		return
 	}
-	rates, err := a.store.FX(ctx)
+	rates, err := a.store.FX(ctx, storage.ProviderECB)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "No se pudieron leer los tipos de cambio")
 		return
@@ -241,6 +244,101 @@ func (a *API) history(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": points, "hours": hours})
+}
+
+var fxProviders = map[string]string{
+	storage.ProviderBCP: "Banco Central del Paraguay vía Frankfurter",
+	storage.ProviderECB: "Banco Central Europeo vía Frankfurter",
+}
+
+// exchangeCurrencies son las monedas con pizarra de casas de cambio.
+var exchangeCurrencies = map[string]bool{"USD": true, "BRL": true, "ARS": true, "EUR": true, "USDT": true}
+
+func currencyParam(value string) (string, bool) {
+	value = strings.ToUpper(strings.TrimSpace(value))
+	if len(value) < 3 || len(value) > 4 {
+		return "", false
+	}
+	for _, r := range value {
+		if r < 'A' || r > 'Z' {
+			return "", false
+		}
+	}
+	return value, true
+}
+
+// fx devuelve las últimas tasas de un proveedor (BCP por defecto: guaraníes
+// por unidad de cada moneda) con la tasa del día anterior para la variación.
+func (a *API) fx(w http.ResponseWriter, r *http.Request) {
+	provider := strings.ToUpper(r.URL.Query().Get("provider"))
+	if provider == "" {
+		provider = storage.ProviderBCP
+	}
+	source, ok := fxProviders[provider]
+	if !ok {
+		writeError(w, http.StatusBadRequest, "Proveedor no válido")
+		return
+	}
+	ctx, cancel := contextWithTimeout(r)
+	defer cancel()
+	quotes, err := a.store.FXQuotes(ctx, provider)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "No se pudieron leer los tipos de cambio")
+		return
+	}
+	rateDate := ""
+	for _, quote := range quotes {
+		if quote.RateDate > rateDate {
+			rateDate = quote.RateDate
+		}
+	}
+	status := a.syncer.Status()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"provider": provider, "source": source, "rate_date": rateDate, "items": quotes,
+		"last_success": status.BCPLastSuccess, "error": status.BCPError,
+	})
+}
+
+func (a *API) fxHistory(w http.ResponseWriter, r *http.Request) {
+	currency, ok := currencyParam(r.PathValue("currency"))
+	if !ok {
+		writeError(w, http.StatusBadRequest, "Moneda no válida")
+		return
+	}
+	days := queryInt(r, "days", 90, 7, 3650)
+	ctx, cancel := contextWithTimeout(r)
+	defer cancel()
+	since := time.Now().AddDate(0, 0, -days).Format("2006-01-02")
+	points, err := a.store.FXHistory(ctx, storage.ProviderBCP, currency, since)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "No se pudo leer el historial")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"provider": storage.ProviderBCP, "source": fxProviders[storage.ProviderBCP],
+		"currency": currency, "days": days, "items": points,
+	})
+}
+
+// exchanges devuelve la pizarra de casas de cambio de una moneda: compra y
+// venta por casa, mejor compra y mejor venta, hora y fuente de cada dato.
+func (a *API) exchanges(w http.ResponseWriter, r *http.Request) {
+	currency, ok := currencyParam(r.URL.Query().Get("currency"))
+	if r.URL.Query().Get("currency") == "" {
+		currency, ok = "USD", true
+	}
+	if !ok || !exchangeCurrencies[currency] {
+		writeError(w, http.StatusBadRequest, "Moneda no válida")
+		return
+	}
+	ctx, cancel := contextWithTimeout(r)
+	defer cancel()
+	quotes, err := a.store.LatestExchangeQuotes(ctx, currency)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "No se pudieron leer las casas de cambio")
+		return
+	}
+	writeJSON(w, http.StatusOK, market.BuildBoard(currency, quotes, time.Now().UTC()))
 }
 
 func (a *API) events(w http.ResponseWriter, r *http.Request) {

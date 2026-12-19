@@ -283,6 +283,31 @@ a {
   color: var(--color-ink-muted);
 }
 
+// Chip compacto (13 px) para variaciones junto a una cifra en listas y tarjetas.
+.chip-sm {
+  padding: 0 var(--space-2);
+  font-size: var(--text-caption);
+}
+
+// Etiqueta de estado de una fila («Mejor», «Dato viejo»). No lleva signo ni triángulo:
+// no es una variación de precio.
+.tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-size: var(--text-caption);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tag-warn {
+  background: var(--color-warn-soft);
+  color: var(--color-warn);
+}
+
 .text-up {
   color: var(--color-up);
 }
@@ -296,6 +321,8 @@ a {
   padding: var(--space-4) var(--space-5);
   border-radius: var(--radius-md);
   font-size: var(--text-small);
+  // Los mensajes técnicos pueden traer URLs largas: que corten en vez de ensanchar la página.
+  overflow-wrap: anywhere;
 
   strong {
     display: block;
