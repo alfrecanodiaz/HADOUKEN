@@ -91,7 +91,7 @@ func TestCheckChangePct(t *testing.T) {
 func TestMessageTexts(t *testing.T) {
 	asset := storage.Alert{ID: 7, TargetKind: storage.AlertAsset, Target: "bitcoin", Condition: storage.ConditionAbove, Value: 100000}
 	msg := Message(asset, Reading{Value: 100123.456, Name: "Bitcoin", Source: "CoinGecko"}, Decision{Fire: true})
-	if msg.Title != "Bitcoin superó $100.000,00" || msg.Body != "Ahora $100.123,46 · CoinGecko. Datos informativos, no asesoramiento financiero." || msg.URL != "/moneda/bitcoin" || msg.Tag != "alerta-7" {
+	if msg.Title != "Bitcoin superó $100.000,00" || msg.Body() != "Ahora $100.123,46 · CoinGecko. Datos informativos, no asesoramiento financiero." || msg.Path != "/moneda/bitcoin" || msg.Tag != "alerta-7" {
 		t.Fatalf("Message(asset) = %+v", msg)
 	}
 	pepe := storage.Alert{TargetKind: storage.AlertAsset, Target: "pepe", Condition: storage.ConditionBelow, Value: 0.0000081}
@@ -100,7 +100,7 @@ func TestMessageTexts(t *testing.T) {
 	}
 	usd := storage.Alert{TargetKind: storage.AlertCurrency, Target: "USD", Source: storage.AlertSourceSell, Condition: storage.ConditionChangePct, Value: 1}
 	msg = Message(usd, Reading{Value: 6880, Name: "Dólar en casas (mejor venta)", Source: "DolarPy", Where: "Cambios Chaco"}, Decision{Fire: true, Change: -1.2345, Reference: 6964})
-	if msg.Title != "Dólar en casas (mejor venta) bajó 1,23\u00a0% desde ₲\u00a06.964" || !strings.HasPrefix(msg.Body, "Ahora ₲\u00a06.880 en Cambios Chaco · DolarPy.") || msg.URL != "/#divisas" {
+	if msg.Title != "Dólar en casas (mejor venta) bajó 1,23\u00a0% desde ₲\u00a06.964" || !strings.HasPrefix(msg.Body(), "Ahora ₲\u00a06.880 en Cambios Chaco · DolarPy.") || msg.Path != "/#divisas" {
 		t.Fatalf("Message(currency) = %+v", msg)
 	}
 	ars := storage.Alert{TargetKind: storage.AlertCurrency, Condition: storage.ConditionAbove, Value: 6}
@@ -139,6 +139,7 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	push := notify.NewWebPush(vapid, []string{strings.TrimPrefix(pushServer.URL, "http://")})
+	pushService.BindServerKey(push.PublicKey())
 	engine := New(store, push, notify.NewTelegram(botServer.URL, "123:token-de-prueba"), "https://hadouken.example", nil)
 	f := &fixture{store: store, engine: engine, push: pushService, pushURL: pushServer.URL, bot: bot, now: time.Now().UTC()}
 	engine.now = func() time.Time { return f.now }

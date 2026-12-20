@@ -1,8 +1,10 @@
 package notify_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -140,5 +142,86 @@ func TestTelegramClient(t *testing.T) {
 	}
 	if link := notify.StartLink("hadouken_alertas_bot", "a-b_c"); link != "https://t.me/hadouken_alertas_bot?start=a-b_c" {
 		t.Fatalf("StartLink() = %q", link)
+	}
+}
+
+// pushRequest arma un envío a mano para probar cada regla del simulador.
+func pushRequest(t *testing.T, url string, headers map[string]string, body []byte) *http.Response {
+	t.Helper()
+	req, _ := http.NewRequest(http.MethodPost, url, bytes.NewReader(body))
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	return res
+}
+
+func TestPushSimulatorFollowsRFC8030(t *testing.T) {
+	service := notifytest.NewPush()
+	server := httptest.NewServer(service)
+	defer server.Close()
+	push := newPush(t, strings.TrimPrefix(server.URL, "http://"))
+	service.BindServerKey(push.PublicKey())
+	sub := service.Subscription(server.URL)
+
+	// Un envío correcto: 201, Location, TTL, Urgency y Topic como manda la RFC.
+	message, _ := notify.PushPayload(sampleNotice())
+	if err := push.Send(context.Background(), sub, message); err != nil {
+		t.Fatalf("Send() error = %v (rechazos %v)", err, service.Errors())
+	}
+	got := service.Received()[0]
+	if got.TTL != "3600" || got.Urgency != "high" || got.Topic != "alerta-12" || got.Message != message {
+		t.Fatalf("recibido = %+v", got)
+	}
+
+	// Reglas del simulador, con pedidos armados a mano.
+	cases := []struct {
+		name    string
+		headers map[string]string
+		body    []byte
+		want    int
+	}{
+		{"sin TTL", map[string]string{"Content-Encoding": "aes128gcm"}, []byte("x"), http.StatusBadRequest},
+		{"Urgency inválido", map[string]string{"TTL": "60", "Urgency": "urgente", "Content-Encoding": "aes128gcm"}, []byte("x"), http.StatusBadRequest},
+		{"Topic largo", map[string]string{"TTL": "60", "Topic": strings.Repeat("a", 33), "Content-Encoding": "aes128gcm"}, []byte("x"), http.StatusBadRequest},
+		{"otro cifrado", map[string]string{"TTL": "60", "Content-Encoding": "aesgcm"}, []byte("x"), http.StatusBadRequest},
+		{"sin firma", map[string]string{"TTL": "60", "Content-Encoding": "aes128gcm"}, []byte("x"), http.StatusUnauthorized},
+		{"firma falsa", map[string]string{"TTL": "60", "Content-Encoding": "aes128gcm", "Authorization": "vapid t=a.b.c, k=AAAA"}, []byte("x"), http.StatusForbidden},
+	}
+	for _, c := range cases {
+		if res := pushRequest(t, sub.Endpoint, c.headers, c.body); res.StatusCode != c.want {
+			t.Errorf("%s: HTTP %d, quería %d", c.name, res.StatusCode, c.want)
+		}
+	}
+
+	// Firmado con otras claves VAPID (la suscripción se hizo con las primeras): 403.
+	other := newPush(t, strings.TrimPrefix(server.URL, "http://"))
+	if err := other.Send(context.Background(), sub, message); err == nil || !strings.Contains(err.Error(), "VAPID") {
+		t.Fatalf("con otra clave se esperaba el rechazo de VAPID, llegó %v", err)
+	}
+
+	// 429 con Retry-After: el emisor lo informa y Retry reintenta una vez.
+	service.Throttle(1)
+	var retry *notify.RetryAfterError
+	if err := push.Send(context.Background(), sub, message); !errors.As(err, &retry) || retry.After != time.Second {
+		t.Fatalf("con 429 se esperaba RetryAfterError de 1 s, llegó %v", err)
+	}
+	service.Throttle(1)
+	before := len(service.Received())
+	if err := notify.Retry(context.Background(), func() error { return push.Send(context.Background(), sub, message) }); err != nil {
+		t.Fatalf("Retry() error = %v", err)
+	}
+	if len(service.Received()) != before+1 {
+		t.Fatal("el reintento debía entregar el aviso")
+	}
+
+	// Un aviso que no entra en Web Push no sale.
+	big := notify.Message{Title: strings.Repeat("x", 4000)}
+	if err := push.Send(context.Background(), sub, big); err == nil {
+		t.Fatal("un aviso de más de 4 KB no se manda")
 	}
 }

@@ -210,6 +210,32 @@ alguien le escribe al bot: `curl -X POST localhost:9200/_sim/send -d '{"chat_id"
 Lo enviado se ve en `GET :9200/_sim/messages` y los avisos push ya descifrados en `GET :9100/_sim/messages`.
 `WEB_PUSH_EXTRA_HOSTS` es solo para esto: en producción va vacía.
 
+**Cómo está armado.** El motor (`internal/alerts`) decide cuándo avisar y redacta el aviso una sola vez
+(`notify.Notice`: título, detalle, fuente, ruta y etiqueta). Cada canal implementa la interfaz `Channel`
+(`Name`, `Reachable`, `Send`) y traduce el aviso con su plantilla: `notify.PushPayload` arma el JSON que lee
+el service worker y `notify.TelegramText` el mensaje del bot. El `Dispatcher` reparte por los canales de la
+alerta, reintenta una vez si el servicio pide esperar hasta 5 s (HTTP 429) y deja un registro por canal en
+`alert_events`. Un canal nuevo (correo, WhatsApp) solo suma su plantilla y su `Channel`.
+
+**Simuladores fieles a la documentación.** `internal/notify/notifytest` responde como los servicios reales:
+el de push exige `TTL`, valida `Urgency` y `Topic` ([RFC 8030](https://www.rfc-editor.org/rfc/rfc8030)),
+descifra `aes128gcm` ([RFC 8291](https://www.rfc-editor.org/rfc/rfc8291)), verifica la firma VAPID y que la
+clave sea la de la suscripción ([RFC 8292](https://www.rfc-editor.org/rfc/rfc8292)), rechaza cuerpos de más de
+4096 bytes (413) y puede simular 410 y 429.
+
+### Pruebas con los servicios reales
+
+Hay pruebas que hablan con los servicios de verdad. Leen variables del entorno o del `.env` de la raíz
+(placeholders vacíos en `.env.example`) y se saltean si falta alguna, así que `go test ./...` nunca las necesita.
+
+| Prueba | Variables | De dónde salen |
+| --- | --- | --- |
+| `TestLiveWebPush` | `E2E_WEBPUSH_SUBSCRIPTION`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Con la app abierta y las notificaciones activadas, en la consola del navegador: `JSON.stringify((await (await navigator.serviceWorker.ready).pushManager.getSubscription()).toJSON())` |
+
+```bash
+cd backend && go test ./internal/notify -run Live -v
+```
+
 ## Acceso
 
 - **URL:** http://127.0.0.1:8080/ (backend sirviendo el build) o http://localhost:4200 (`npm start`)

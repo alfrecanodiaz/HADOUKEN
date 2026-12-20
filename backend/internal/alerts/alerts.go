@@ -50,8 +50,8 @@ type Engine struct {
 	store    *storage.Store
 	push     *notify.WebPush
 	telegram *notify.Telegram
-	// publicURL (PUBLIC_BASE_URL) arma enlaces absolutos en Telegram; vacío, van sin enlace.
-	publicURL string
+	// dispatch reparte los avisos por los canales (base común, channels.go).
+	dispatch *Dispatcher
 	// marketSource nombra la fuente de los precios cripto (CoinGecko o Binance).
 	marketSource func() string
 	now          func() time.Time
@@ -66,18 +66,24 @@ func New(store *storage.Store, push *notify.WebPush, telegram *notify.Telegram, 
 	if marketSource == nil {
 		marketSource = func() string { return "CoinGecko" }
 	}
-	return &Engine{
-		store: store, push: push, telegram: telegram,
-		publicURL: strings.TrimRight(publicURL, "/"), marketSource: marketSource, now: time.Now,
+	e := &Engine{store: store, push: push, telegram: telegram, marketSource: marketSource, now: time.Now}
+	var channels []Channel
+	if push != nil {
+		channels = append(channels, &pushChannel{store: store, push: push})
 	}
+	if telegram != nil {
+		channels = append(channels, &telegramChannel{store: store, bot: telegram, publicURL: strings.TrimRight(publicURL, "/")})
+	}
+	e.dispatch = NewDispatcher(store, func() time.Time { return e.now() }, channels...)
+	return e
 }
 
 // Enabled dice si hay al menos un canal: sin ninguno, las alertas quedan ocultas.
-func (e *Engine) Enabled() bool { return e != nil && (e.push != nil || e.telegram != nil) }
+func (e *Engine) Enabled() bool { return e != nil && !e.dispatch.Empty() }
 
 // PushEnabled y TelegramEnabled dicen qué canales configuró el servidor.
-func (e *Engine) PushEnabled() bool     { return e != nil && e.push != nil }
-func (e *Engine) TelegramEnabled() bool { return e != nil && e.telegram != nil }
+func (e *Engine) PushEnabled() bool     { return e != nil && e.dispatch.Has(storage.ChannelPush) }
+func (e *Engine) TelegramEnabled() bool { return e != nil && e.dispatch.Has(storage.ChannelTelegram) }
 
 // Push es el emisor de Web Push (nil si no está configurado).
 func (e *Engine) Push() *notify.WebPush { return e.push }
@@ -200,8 +206,8 @@ func Check(alert storage.Alert, current float64, now time.Time) (storage.Alert, 
 	return alert, decision
 }
 
-// Message arma el título y el texto de un aviso.
-func Message(alert storage.Alert, reading Reading, decision Decision) notify.Message {
+// Message redacta el aviso de una alerta, una sola vez para todos los canales.
+func Message(alert storage.Alert, reading Reading, decision Decision) notify.Notice {
 	format := formatUSD
 	if alert.TargetKind == storage.AlertCurrency {
 		format = formatPYG
@@ -219,12 +225,12 @@ func Message(alert storage.Alert, reading Reading, decision Decision) notify.Mes
 		}
 		title = fmt.Sprintf("%s %s %s desde %s", reading.Name, verb, formatPercent(decision.Change), format(decision.Reference))
 	}
-	body := "Ahora " + format(reading.Value)
+	detail := "Ahora " + format(reading.Value)
 	if reading.Where != "" {
-		body += " en " + reading.Where
+		detail += " en " + reading.Where
 	}
-	body += " · " + reading.Source + ". Datos informativos, no asesoramiento financiero."
-	return notify.Message{Title: title, Body: body, URL: TargetPath(alert.TargetKind, alert.Target), Tag: "alerta-" + strconv.FormatInt(alert.ID, 10)}
+	return notify.Notice{Title: title, Detail: detail, Source: reading.Source,
+		Path: TargetPath(alert.TargetKind, alert.Target), Tag: "alerta-" + strconv.FormatInt(alert.ID, 10)}
 }
 
 // TargetPath es la página de la app que abre el aviso.
@@ -277,7 +283,7 @@ func (e *Engine) Evaluate(ctx context.Context, kind string) {
 				slog.Warn("tope de avisos por hora alcanzado", "alerta", alert.ID)
 				continue
 			}
-			e.deliver(ctx, updated, Message(updated, reading, decision), reading.Value)
+			e.dispatch.Deliver(ctx, updated, Message(updated, reading, decision), reading.Value)
 		}
 		if err := e.store.UpdateAlertState(ctx, updated); err != nil {
 			slog.Warn("no se pudo guardar el estado de una alerta", "alerta", alert.ID, "error", err)
@@ -285,118 +291,14 @@ func (e *Engine) Evaluate(ctx context.Context, kind string) {
 	}
 }
 
-// deliver manda el aviso por cada canal de la alerta y deja constancia en alert_events.
-func (e *Engine) deliver(ctx context.Context, alert storage.Alert, message notify.Message, value float64) {
-	now := e.now().UTC()
-	for _, channel := range alert.Channels {
-		err := e.send(ctx, alert.UserKey, channel, message)
-		event := storage.AlertEvent{AlertID: alert.ID, TriggeredAt: now, Value: value, Channel: channel, Title: message.Title, Body: message.Body}
-		if err != nil {
-			event.Error = err.Error()
-		} else {
-			at := e.now().UTC()
-			event.DeliveredAt = &at
-		}
-		if err := e.store.AddAlertEvent(ctx, alert.UserKey, event); err != nil {
-			slog.Warn("no se pudo registrar el aviso", "alerta", alert.ID, "error", err)
-		}
-	}
-	slog.Info("alerta disparada", "alerta", alert.ID, "canales", strings.Join(alert.Channels, ","))
-}
-
-// send manda un aviso a una cuenta por un canal.
-func (e *Engine) send(ctx context.Context, userKey, channel string, message notify.Message) error {
-	switch channel {
-	case storage.ChannelPush:
-		if e.push == nil {
-			return ErrDisabled
-		}
-		subs, err := e.store.PushSubscriptions(ctx, userKey)
-		if err != nil {
-			return err
-		}
-		if len(subs) == 0 {
-			return errors.New("no hay navegadores con las notificaciones activadas")
-		}
-		delivered := 0
-		var lastErr error
-		for _, sub := range subs {
-			sendCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-			err := e.push.Send(sendCtx, notify.Subscription{Endpoint: sub.Endpoint, P256dh: sub.P256dh, Auth: sub.Auth}, message)
-			cancel()
-			switch {
-			case err == nil:
-				delivered++
-				_ = e.store.MarkPushResult(ctx, sub.ID, true)
-			case errors.Is(err, notify.ErrSubscriptionGone):
-				_ = e.store.RemovePushEndpoint(ctx, sub.Endpoint)
-				lastErr = err
-			default:
-				_ = e.store.MarkPushResult(ctx, sub.ID, false)
-				lastErr = err
-			}
-		}
-		if delivered == 0 {
-			return lastErr
-		}
-		return nil
-	case storage.ChannelTelegram:
-		if e.telegram == nil {
-			return ErrDisabled
-		}
-		link, err := e.store.TelegramLink(ctx, userKey)
-		if errors.Is(err, storage.ErrNotFound) {
-			return errors.New("Telegram no está vinculado")
-		}
-		if err != nil {
-			return err
-		}
-		sendCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-		defer cancel()
-		err = e.telegram.SendMessage(sendCtx, link.ChatID, e.telegramText(message))
-		if errors.Is(err, notify.ErrChatBlocked) {
-			_, _ = e.store.DeleteTelegramChat(ctx, link.ChatID)
-		}
-		return err
-	}
-	return fmt.Errorf("canal desconocido %q", channel)
-}
-
-func (e *Engine) telegramText(message notify.Message) string {
-	text := message.Title + "\n" + message.Body
-	if e.publicURL != "" && message.URL != "" {
-		text += "\n" + e.publicURL + message.URL
-	}
-	return text
-}
-
-// SendTest manda un aviso de prueba por los canales que tenga la cuenta y
-// devuelve el resultado de cada uno ("" si salió bien).
+// SendTest manda un aviso de prueba por los canales donde la cuenta tiene
+// destino y devuelve el resultado de cada uno ("" si salió bien).
 func (e *Engine) SendTest(ctx context.Context, userKey string) map[string]string {
-	message := notify.Message{
-		Title: "Aviso de prueba de Hadouken",
-		Body:  "Si ves esto, tus alertas te van a llegar por acá.",
-		URL:   "/alertas", Tag: "alerta-prueba",
-	}
-	results := map[string]string{}
-	if e.push != nil {
-		if subs, err := e.store.PushSubscriptions(ctx, userKey); err == nil && len(subs) > 0 {
-			results[storage.ChannelPush] = errText(e.send(ctx, userKey, storage.ChannelPush, message))
-		}
-	}
-	if e.telegram != nil {
-		if _, err := e.store.TelegramLink(ctx, userKey); err == nil {
-			results[storage.ChannelTelegram] = errText(e.send(ctx, userKey, storage.ChannelTelegram, message))
-		}
-	}
-	return results
-}
-
-func errText(err error) string {
-	if err == nil {
-		return ""
-	}
-	return err.Error()
+	return e.dispatch.Test(ctx, userKey, notify.Notice{
+		Title:  "Aviso de prueba de Hadouken",
+		Detail: "Si ves esto, tus alertas te van a llegar por acá",
+		Path:   "/alertas", Tag: "alerta-prueba",
+	})
 }
 
 // BotUsername devuelve el usuario del bot (lo pregunta una vez a Telegram).

@@ -24,6 +24,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -174,7 +175,17 @@ func (w *WebPush) ValidEndpoint(endpoint string) bool {
 	return false
 }
 
-// Send cifra el mensaje para la suscripción y lo entrega al servicio de push.
+// Opciones de envío de RFC 8030 que usa Hadouken.
+const (
+	// PushTTL es cuánto guarda el servicio de push un aviso si el navegador
+	// está apagado (§ 5.2). Una alerta de precio de hace más de una hora ya no sirve.
+	PushTTL = 3600
+	// PushUrgency (§ 5.3): «high» despierta al teléfono aunque ahorre batería.
+	PushUrgency = "high"
+)
+
+// Send cifra el mensaje para la suscripción y lo entrega al servicio de push
+// (RFC 8030 § 5). Si el servicio pide esperar devuelve *RetryAfterError.
 func (w *WebPush) Send(ctx context.Context, sub Subscription, message Message) error {
 	if !w.ValidEndpoint(sub.Endpoint) {
 		return errors.New("servicio de push no permitido")
@@ -182,6 +193,9 @@ func (w *WebPush) Send(ctx context.Context, sub Subscription, message Message) e
 	payload, err := json.Marshal(message)
 	if err != nil {
 		return err
+	}
+	if len(payload) > MaxPushPayload {
+		return errors.New("el aviso es demasiado largo para Web Push")
 	}
 	body, err := Encrypt(sub, payload)
 	if err != nil {
@@ -198,24 +212,53 @@ func (w *WebPush) Send(ctx context.Context, sub Subscription, message Message) e
 	}
 	request.Header.Set("Content-Type", "application/octet-stream")
 	request.Header.Set("Content-Encoding", "aes128gcm")
-	request.Header.Set("TTL", "3600")
-	request.Header.Set("Urgency", "high")
+	request.Header.Set("TTL", strconv.Itoa(PushTTL))
+	request.Header.Set("Urgency", PushUrgency)
+	if topic := PushTopic(message.Tag); topic != "" {
+		// Con Topic el servicio reemplaza un aviso pendiente de la misma alerta (§ 5.4).
+		request.Header.Set("Topic", topic)
+	}
 	request.Header.Set("Authorization", "vapid t="+token+", k="+w.vapid.PublicKey())
 	response, err := w.client.Do(request)
 	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		// El error de net/http trae la URL completa del endpoint: no se repite.
 		return errors.New("el servicio de push no respondió")
 	}
 	defer response.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 4096))
-	switch {
-	case response.StatusCode == http.StatusNotFound || response.StatusCode == http.StatusGone:
-		return ErrSubscriptionGone
-	case response.StatusCode >= 200 && response.StatusCode < 300:
+	switch code := response.StatusCode; {
+	case code >= 200 && code < 300:
 		return nil
+	case code == http.StatusNotFound || code == http.StatusGone:
+		return ErrSubscriptionGone
+	case code == http.StatusTooManyRequests:
+		return &RetryAfterError{Service: "El servicio de push", After: retryAfterHeader(response.Header)}
+	case code == http.StatusRequestEntityTooLarge:
+		return errors.New("el servicio de push rechazó el aviso por largo (HTTP 413)")
+	case code == http.StatusUnauthorized || code == http.StatusForbidden:
+		// RFC 8292 § 4.2: firma VAPID inválida o clave distinta de la de la suscripción.
+		return fmt.Errorf("el servicio de push rechazó la firma VAPID (HTTP %d)", code)
 	default:
-		return fmt.Errorf("el servicio de push respondió HTTP %d", response.StatusCode)
+		return fmt.Errorf("el servicio de push respondió HTTP %d", code)
 	}
+}
+
+// PushTopic adapta la etiqueta del aviso a la cabecera Topic: hasta 32
+// caracteres del alfabeto base64url (RFC 8030 § 5.4). Vacío si no hay etiqueta.
+func PushTopic(tag string) string {
+	var topic strings.Builder
+	for _, r := range tag {
+		if topic.Len() == 32 {
+			break
+		}
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_' {
+			topic.WriteRune(r)
+		}
+	}
+	return topic.String()
 }
 
 // recordSize es el tamaño de registro declarado (uno solo alcanza: los avisos son cortos).
