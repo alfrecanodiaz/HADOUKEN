@@ -129,6 +129,26 @@
         <p class="caption">{{ store.marketSource() }}@if (usdPyg) { · dólar oficial BCP {{ store.bcpDate() }} } @else { · el guaraní aparece con la primera tasa del BCP }</p>
       </article>
 
+      @if (store.alertsEnabled() && alertChannels) {
+        <article class="card" aria-labelledby="alert-title">
+          <h2 id="alert-title" class="h3">Alertas de {{ asset.symbol }}</h2>
+          @if (assetAlerts.length) {
+            <ul class="asset-alerts">
+              @for (alert of assetAlerts; track alert.id) {
+                <li>
+                  <span class="num">{{ asset.name }} {{ describeCondition('asset', alert.condition, alert.value) }}</span>
+                  <span class="caption num">{{ alert.active ? alertDetail(alert) : 'Pausada' }}</span>
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="caption">Te avisamos por el navegador o por Telegram cuando {{ asset.name }} llegue al valor que elijas.</p>
+          }
+          <app-alert-form [asset]="asset" [channels]="alertChannels" idPrefix="ficha" (created)="loadAlerts()" />
+          <p class="caption"><a routerLink="/alertas">Ver y administrar todas tus alertas</a></p>
+        </article>
+      }
+
       <article class="card" aria-labelledby="var-title">
         <h2 id="var-title" class="h3">Variación</h2>
         <ul class="change-list num">

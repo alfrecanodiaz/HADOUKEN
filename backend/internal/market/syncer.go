@@ -66,6 +66,8 @@ type Syncer struct {
 	criptoYa    *CriptoYaClient
 	chart       *CoinGeckoChartClient
 	klines      *BinanceKlinesClient
+	// alerts evalúa las alertas después de cada sincronización (fase 6); puede ser nil.
+	alerts AlertWorker
 	// coinGeckoPausedUntil frena la carga del historial tras un HTTP 429.
 	coinGeckoPausedUntil time.Time
 	mu                   sync.RWMutex
@@ -99,6 +101,26 @@ func NewSyncer(store *storage.Store, cfg config.Config) *Syncer {
 			WorkerRole:          "standby",
 			History:             HistoryStatus{Plan: chart.Plan()},
 		},
+	}
+}
+
+// AlertWorker es lo que el syncer necesita de las alertas (internal/alerts):
+// evaluarlas tras cada sincronización y atender el bot de Telegram. Corre
+// dentro del lock de los workers, así que con varias instancias lo hace una.
+type AlertWorker interface {
+	Evaluate(ctx context.Context, kind string)
+	RunTelegram(ctx context.Context)
+	CleanupEvents(ctx context.Context)
+}
+
+// SetAlerts conecta las alertas. Se llama antes de Start.
+func (s *Syncer) SetAlerts(alerts AlertWorker) {
+	s.alerts = alerts
+}
+
+func (s *Syncer) evaluateAlerts(ctx context.Context, kind string) {
+	if s.alerts != nil && ctx.Err() == nil {
+		s.alerts.Evaluate(ctx, kind)
 	}
 }
 
@@ -201,6 +223,14 @@ func (s *Syncer) runWorkers(ctx context.Context, wg *sync.WaitGroup) {
 	bcpTicker := time.NewTicker(6 * time.Hour)
 	exchangeTicker := time.NewTicker(s.cfg.ExchangeRefresh)
 	wg.Add(3)
+	if s.alerts != nil {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			// Bot de Telegram: vincula chats con /start y /stop (long polling).
+			s.alerts.RunTelegram(ctx)
+		}()
+	}
 	go func() {
 		defer wg.Done()
 		// Historial largo en su propia goroutine, con pausas entre llamadas.
@@ -213,14 +243,17 @@ func (s *Syncer) runWorkers(ctx context.Context, wg *sync.WaitGroup) {
 		defer exchangeTicker.Stop()
 		s.syncBCP(ctx)
 		s.syncExchanges(ctx)
+		s.evaluateAlerts(ctx, storage.AlertCurrency)
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-bcpTicker.C:
 				s.syncBCP(ctx)
+				s.evaluateAlerts(ctx, storage.AlertCurrency)
 			case <-exchangeTicker.C:
 				s.syncExchanges(ctx)
+				s.evaluateAlerts(ctx, storage.AlertCurrency)
 			}
 		}
 	}()
@@ -236,6 +269,7 @@ func (s *Syncer) runWorkers(ctx context.Context, wg *sync.WaitGroup) {
 		s.syncFX(ctx)
 		s.syncFearGreed(ctx)
 		s.syncMarkets(ctx)
+		s.evaluateAlerts(ctx, storage.AlertAsset)
 		s.cleanup(ctx)
 		s.compact(ctx, true)
 		for {
@@ -244,6 +278,7 @@ func (s *Syncer) runWorkers(ctx context.Context, wg *sync.WaitGroup) {
 				return
 			case <-marketTicker.C:
 				s.syncMarkets(ctx)
+				s.evaluateAlerts(ctx, storage.AlertAsset)
 			case <-fxTicker.C:
 				s.syncFX(ctx)
 			case <-indicatorTicker.C:
@@ -279,6 +314,9 @@ func (s *Syncer) cleanup(ctx context.Context) {
 	}
 	if err := s.store.CleanupExchangeQuotes(ctx, time.Now().AddDate(-1, 0, 0)); err != nil {
 		s.event(ctx, "error", "exchange_cleanup_failed", "No se pudo limpiar el historial de casas de cambio")
+	}
+	if s.alerts != nil {
+		s.alerts.CleanupEvents(ctx)
 	}
 	if removed, err := s.store.CleanupSessions(ctx, time.Now()); err != nil {
 		s.event(ctx, "error", "session_cleanup_failed", "No se pudieron borrar las sesiones vencidas")

@@ -1,6 +1,12 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import {
+  AlertEventList,
+  AlertList,
+  NewAlert,
+  PriceAlert,
+  PushSubscriptionBody,
+  TelegramLinkResponse,
   Asset,
   AssetSort,
   Dashboard,
@@ -134,6 +140,47 @@ export class MarketService {
 
   deletePortfolioTx(id: number) {
     return this.http.delete<void>(`${this.base}/portfolio/transactions/${id}`, withCredentials);
+  }
+
+  /** Alertas de la cuenta con el valor actual de cada objetivo y el estado de los canales. */
+  alerts() {
+    return this.http.get<AlertList>(`${this.base}/alerts`, withCredentials);
+  }
+
+  createAlert(alert: NewAlert) {
+    return this.http.post<PriceAlert>(`${this.base}/alerts`, alert, withCredentials);
+  }
+
+  setAlertActive(id: number, active: boolean) {
+    return this.http.patch<void>(`${this.base}/alerts/${id}`, { active }, withCredentials);
+  }
+
+  deleteAlert(id: number) {
+    return this.http.delete<void>(`${this.base}/alerts/${id}`, withCredentials);
+  }
+
+  alertEvents() {
+    return this.http.get<AlertEventList>(`${this.base}/alerts/events`, withCredentials);
+  }
+
+  testAlert() {
+    return this.http.post<{ results: Record<string, string> }>(`${this.base}/alerts/test`, {}, withCredentials);
+  }
+
+  subscribePush(subscription: PushSubscriptionBody) {
+    return this.http.post<void>(`${this.base}/push/subscriptions`, subscription, withCredentials);
+  }
+
+  unsubscribePush(endpoint: string) {
+    return this.http.delete<void>(`${this.base}/push/subscriptions`, { body: { endpoint }, ...withCredentials });
+  }
+
+  linkTelegram() {
+    return this.http.post<TelegramLinkResponse>(`${this.base}/telegram/link`, {}, withCredentials);
+  }
+
+  unlinkTelegram() {
+    return this.http.delete<void>(`${this.base}/telegram/link`, withCredentials);
   }
 
   events() {

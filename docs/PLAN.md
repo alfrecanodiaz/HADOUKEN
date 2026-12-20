@@ -101,8 +101,11 @@ los 30 s si la primera se cae o pierde la conexión, y una sesión iniciada en u
 | `identities` | proveedor (`google`, `facebook`, `password`), id del proveedor, usuario | — |
 | `sessions` | token hasheado, usuario, vencimiento, agente | 30 días |
 | `favorites` | usuario, activo | — |
-| `alerts` | usuario, activo o moneda, condición, valor, canal, activa | — |
-| `alert_events` | disparos de alertas y su envío | 90 días |
+| `alerts` | usuario, activo o moneda, fuente (`BCP`, `sell`, `buy` para divisas), condición, valor, referencia de «cambia %», canales, activa, armada. En uso desde la fase 6 | — |
+| `alert_events` | cada aviso por canal: hora, valor, texto, entregado o error | 90 días |
+| `push_subscriptions` | navegadores suscriptos a Web Push (endpoint y claves), máximo 10 por cuenta | hasta que el navegador la anule |
+| `telegram_links`, `telegram_link_codes` | chat de Telegram de cada cuenta y códigos de vinculación de un solo uso (15 min) | — |
+| `worker_state` | valores chicos de los workers (último mensaje leído del bot) | — |
 | `assets` | último dato por activo (como hoy) | — |
 | `price_history` | serie por activo: 1 punto/min las últimas 24 h, 1/hora hasta 90 días, 1/día después | escalonada |
 | `fx_rates` | proveedor (`BCP`, `ECB`), base, moneda, tasa, fecha | completa (diaria) |
@@ -182,8 +185,8 @@ minutos y esa moneda sale de Binance (4 llamadas: 365 velas diarias y 2160 horar
 | Login con Google | Google Identity (OAuth 2.0 / OpenID Connect) | Gratis. Con los alcances `openid email profile` no hace falta verificación completa; mostrar nombre y logo pide verificación de marca (2–3 días hábiles) | Documentado |
 | Login con Facebook | Facebook Login (Meta for Developers) | Gratis. `email` y `public_profile` no requieren revisión; sí piden URL de política de privacidad y una URL o callback de **borrado de datos** | Documentado |
 | Correo (verificación, recuperación, alertas) | **Resend** | 3.000/mes gratis (100/día); Pro US$ 20/mes por 50.000 | Documentado (terceros coinciden) |
-| Notificaciones web | Web Push (claves VAPID, service worker) | Gratis, sin proveedor | Estándar |
-| Alertas por Telegram | Telegram Bot API | Gratis | Estándar |
+| Notificaciones web | Web Push (claves VAPID, service worker): RFC 8291 y RFC 8292. En iPhone y iPad solo con la app agregada a la pantalla de inicio (iOS 16.4+) | Gratis, sin proveedor | **En uso (fase 6).** Cifrado verificado con el ejemplo del apéndice A de RFC 8291; envío probado contra un servicio simulado. Sin probar todavía contra el push real de un navegador (necesita HTTPS) |
+| Alertas por Telegram | Telegram Bot API (`getUpdates`, `sendMessage`) | Gratis; crear el bot pide una cuenta de Telegram (@BotFather) | **En uso (fase 6)**, documentado y probado con una Bot API simulada; falta crear el bot real (decisión del dueño) |
 | Alertas por WhatsApp | WhatsApp Business Platform (Meta) | Pago por plantilla; tarifa de Paraguay a confirmar en la tabla de Meta | A confirmar |
 | Noticias cripto | CryptoPanic API | Plan gratuito con token, 5 req/s; una modalidad pide «Powered by CryptoPanic» | A confirmar |
 | Noticias locales | RSS de medios (solo titular y enlace) | Gratis; revisar términos de cada medio | A investigar |
@@ -195,6 +198,21 @@ minutos y esa moneda sale de Binance (4 llamadas: 365 velas diarias y 2160 horar
   consentimiento, exportar y borrar datos.
 - Facebook exige la política de privacidad y el borrado de datos **antes** de abrir el login al público.
 - Aviso permanente: «Datos informativos, no asesoramiento financiero».
+
+### Alertas (fase 6)
+
+**Implementado (20/12/2026, rama `ken`):** paquete `backend/internal/alerts` (evaluación y anti-spam) y
+`backend/internal/notify` (Web Push con cifrado aes128gcm y firma VAPID propios, solo con la biblioteca
+estándar de Go, y cliente de la Bot API de Telegram). El syncer evalúa las alertas de cripto después de cada
+sincronización de mercado y las de divisas después del BCP y de las casas, siempre dentro del advisory
+lock de los workers; el bot de Telegram (long polling) también corre ahí. Anti-spam: una alerta que avisó
+se desarma y se vuelve a armar cuando el precio vuelve 0,5 % atrás; 30 minutos mínimo entre avisos de la
+misma alerta; 20 alertas por hora por cuenta; un dato de casas viejo (más de 3 h) no dispara. «Cambia %»
+cuenta desde el valor al crearla (o al reactivarla) y, tras avisar, desde el nuevo valor. Una alerta que ya
+se cumple al crearla se rechaza. Las suscripciones push solo se aceptan para servicios de push conocidos
+(evita que el servidor llame a direcciones arbitrarias). Sin claves VAPID ni token de Telegram las rutas
+responden 404 y la interfaz no muestra las alertas. Probado en SQLite y en Postgres 16, con un servicio de
+push y una Bot API simulados (`go run ./cmd/simulador`). Pasos para crear el bot: `README.md`, «Alertas».
 
 ## 5. Login con Google y Facebook
 
@@ -242,7 +260,7 @@ al cambiar de pestaña y al abrir la ficha de un activo. Todo se apaga con `pref
 | 3 · Código hecho | Migración a Postgres, sesiones en base, workers con lock, slog. Falta el deploy (Render Starter + base gestionada) | Decisiones 1 y 2 |
 | 4 | Login con Google y Facebook; páginas legales; correo de verificación y recuperación | 3, decisiones 3, 4 y 5 |
 | 5 · Hecho | Rutas del frontend y ficha `/moneda/{id}` con precio en ₲; historial escalonado con compactación y carga inicial de un año (CoinGecko gratis, Binance de respaldo); rangos 24 h, 7 d, 30 d, 90 d y 1 año | 3 |
-| 6 | Alertas (correo y Web Push; luego Telegram y WhatsApp) | 3, 4 |
+| 6 · Hecho (sin canales reales) | Alertas de precio de cripto (sube, baja, cambia %) y del guaraní (BCP o casas), por Web Push y Telegram, con anti-spam. Falta configurar las claves VAPID y crear el bot. Correo y WhatsApp quedan fuera (pagos o con proveedor) | 3 |
 | 7 · En curso | **Cartera hecha** (`/cartera`: compras y ventas, costo promedio, resultado en USD y en ₲ con el dólar del BCP de cada fecha, gráfico del valor con el historial propio). Faltan noticias y mapa de casas de cambio | 3, 5 |
 
 ## Fuentes
@@ -266,4 +284,7 @@ al cambiar de pestaña y al abrir la ficha de un activo. Todo se apaga con `pref
   <https://developers.facebook.com/docs/development/create-an-app/app-dashboard/data-deletion-callback>
 - Resend: <https://resend.com/pricing> · CryptoPanic: <https://cryptopanic.com/developers/api/about>
 - WhatsApp: <https://developers.facebook.com/docs/whatsapp/pricing>
+- Web Push: RFC 8291 <https://www.rfc-editor.org/rfc/rfc8291> · VAPID, RFC 8292 <https://www.rfc-editor.org/rfc/rfc8292> ·
+  iOS: <https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/>
+- Telegram Bot API: <https://core.telegram.org/bots/api> · BotFather: <https://core.telegram.org/bots/features#botfather>
 - Ley 7593/2025: <https://www.bacn.gov.py/leyes-paraguayas/12924/ley-n-7593-de-proteccion-de-datos-personales-en-la-republica-del-paraguay>

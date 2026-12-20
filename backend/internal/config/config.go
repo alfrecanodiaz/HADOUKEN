@@ -42,6 +42,21 @@ type Config struct {
 	VolpeAPIBase      string
 	CriptoYaAPIBase   string
 	ExchangeRefresh   time.Duration
+	// Alertas (fase 6). Sin claves VAPID ni token de Telegram, la función queda oculta.
+	VAPIDPublicKey   string
+	VAPIDPrivateKey  string
+	VAPIDSubject     string
+	TelegramBotToken string
+	TelegramAPIBase  string
+	// PublicBaseURL (https://…) arma enlaces absolutos en los mensajes de Telegram.
+	PublicBaseURL string
+	// WebPushExtraHosts suma servicios de push permitidos: solo para probar con un servidor simulado.
+	WebPushExtraHosts []string
+}
+
+// PushConfigured dice si están las claves VAPID (Web Push).
+func (c Config) PushConfigured() bool {
+	return c.VAPIDPublicKey != "" && c.VAPIDPrivateKey != ""
 }
 
 func Load() (Config, error) {
@@ -82,6 +97,26 @@ func Load() (Config, error) {
 		DolarPyAPIBase:     strings.TrimRight(env("DOLARPY_API_BASE", "https://dolar.melizeche.com/api/1.0"), "/"),
 		VolpeAPIBase:       strings.TrimRight(env("VOLPE_API_BASE", "https://cotizaciones.volpe.com.py/api"), "/"),
 		CriptoYaAPIBase:    strings.TrimRight(env("CRIPTOYA_API_BASE", "https://criptoya.com/api"), "/"),
+		VAPIDPublicKey:     strings.TrimSpace(os.Getenv("VAPID_PUBLIC_KEY")),
+		VAPIDPrivateKey:    strings.TrimSpace(os.Getenv("VAPID_PRIVATE_KEY")),
+		VAPIDSubject:       env("VAPID_SUBJECT", ""),
+		TelegramBotToken:   strings.TrimSpace(os.Getenv("TELEGRAM_BOT_TOKEN")),
+		TelegramAPIBase:    strings.TrimRight(env("TELEGRAM_API_BASE", "https://api.telegram.org"), "/"),
+		PublicBaseURL:      strings.TrimRight(env("PUBLIC_BASE_URL", ""), "/"),
+	}
+	for _, host := range strings.Split(os.Getenv("WEB_PUSH_EXTRA_HOSTS"), ",") {
+		if host = strings.TrimSpace(host); host != "" {
+			cfg.WebPushExtraHosts = append(cfg.WebPushExtraHosts, host)
+		}
+	}
+	if (cfg.VAPIDPublicKey == "") != (cfg.VAPIDPrivateKey == "") {
+		return Config{}, fmt.Errorf("para Web Push configurá VAPID_PUBLIC_KEY y VAPID_PRIVATE_KEY juntas (go run ./cmd/vapid las genera)")
+	}
+	if cfg.PushConfigured() && cfg.VAPIDSubject == "" {
+		return Config{}, fmt.Errorf("VAPID_SUBJECT es obligatoria con Web Push: un mailto: o una URL https de contacto")
+	}
+	if cfg.PublicBaseURL != "" && !strings.HasPrefix(cfg.PublicBaseURL, "https://") && !strings.HasPrefix(cfg.PublicBaseURL, "http://127.0.0.1") && !strings.HasPrefix(cfg.PublicBaseURL, "http://localhost") {
+		return Config{}, fmt.Errorf("PUBLIC_BASE_URL debe empezar con https://")
 	}
 	if cfg.Password == "" {
 		return Config{}, fmt.Errorf("APP_PASSWORD no está configurada; define el acceso local en el archivo .env")

@@ -1,0 +1,123 @@
+<!-- Formulario «Nueva alerta» · tablero «Seguimiento» del canvas, DESIGN.md § 4 -->
+<form class="alert-form" (ngSubmit)="save()" novalidate>
+  @if (!asset()) {
+    <div class="seg" role="tablist" aria-label="Qué querés seguir">
+      <button type="button" role="tab" class="tab" [class.is-active]="kind === 'asset'" [attr.aria-selected]="kind === 'asset'" (click)="setKind('asset')">Cripto</button>
+      <button type="button" role="tab" class="tab" [class.is-active]="kind === 'currency'" [attr.aria-selected]="kind === 'currency'" (click)="setKind('currency')">Divisa en guaraníes</button>
+    </div>
+
+    @if (kind === 'asset') {
+      <div class="field">
+        <label [for]="idPrefix() + '-asset'">Activo</label>
+        <span class="field-control">
+          @if (picked) { <app-coin [image]="picked.image" [symbol]="picked.symbol" /> }
+          <input #assetInput [id]="idPrefix() + '-asset'" name="asset" type="search" autocomplete="off" placeholder="Buscá por nombre o símbolo" [value]="assetQuery" (input)="onAssetInput(assetInput.value)" role="combobox" aria-autocomplete="list" [attr.aria-expanded]="suggestions.length > 0" [attr.aria-controls]="idPrefix() + '-suggestions'" />
+        </span>
+        @if (suggestions.length) {
+          <ul [id]="idPrefix() + '-suggestions'" class="suggestions" role="listbox" aria-label="Activos encontrados">
+            @for (item of suggestions; track item.id) {
+              <li role="option" [attr.aria-selected]="false">
+                <button type="button" (click)="pick(item)">
+                  <app-coin [image]="item.image" [symbol]="item.symbol" />
+                  <b>{{ item.name }}</b>
+                  <span class="caption">{{ item.symbol }}</span>
+                  <span class="num sugg-price">{{ formatPrice(item.price) }}</span>
+                </button>
+              </li>
+            }
+          </ul>
+        } @else if (searching) {
+          <span class="caption">Buscando…</span>
+        } @else if (assetQuery.trim().length >= 2 && !picked) {
+          <span class="caption">No encontramos ese activo entre los que seguimos.</span>
+        }
+      </div>
+    } @else {
+      <div class="field">
+        <span [id]="idPrefix() + '-cur-label'">Moneda</span>
+        <div class="seg seg-5" role="tablist" [attr.aria-labelledby]="idPrefix() + '-cur-label'">
+          @for (c of currencies; track c.code) {
+            <button type="button" role="tab" class="tab" [class.is-active]="currency === c.code" [attr.aria-selected]="currency === c.code" (click)="setCurrency(c.code)">{{ c.code }}</button>
+          }
+        </div>
+      </div>
+      <div class="field">
+        <span [id]="idPrefix() + '-src-label'">Fuente del dato</span>
+        <div class="seg seg-3" role="tablist" [attr.aria-labelledby]="idPrefix() + '-src-label'">
+          <button type="button" role="tab" class="tab" [class.is-active]="source === 'BCP'" [attr.aria-selected]="source === 'BCP'" [disabled]="!bcpAvailable" (click)="setSource('BCP')">Oficial BCP</button>
+          <button type="button" role="tab" class="tab" [class.is-active]="source === 'sell'" [attr.aria-selected]="source === 'sell'" (click)="setSource('sell')">Venta casas</button>
+          <button type="button" role="tab" class="tab" [class.is-active]="source === 'buy'" [attr.aria-selected]="source === 'buy'" (click)="setSource('buy')">Compra casas</button>
+        </div>
+        @if (source !== 'BCP') {
+          <span class="caption">La mejor venta (lo que menos te cobran) o la mejor compra (lo que más te pagan) entre las casas con dato de las últimas 3&nbsp;h.</span>
+        }
+      </div>
+    }
+  }
+
+  <div class="field">
+    <span [id]="idPrefix() + '-cond-label'">Avisame cuando</span>
+    <div class="seg seg-3" role="tablist" [attr.aria-labelledby]="idPrefix() + '-cond-label'">
+      <button type="button" role="tab" class="tab" [class.is-active]="condition === 'above'" [attr.aria-selected]="condition === 'above'" (click)="setCondition('above')">Sube de</button>
+      <button type="button" role="tab" class="tab" [class.is-active]="condition === 'below'" [attr.aria-selected]="condition === 'below'" (click)="setCondition('below')">Baja de</button>
+      <button type="button" role="tab" class="tab" [class.is-active]="condition === 'change_pct'" [attr.aria-selected]="condition === 'change_pct'" (click)="setCondition('change_pct')">Cambia %</button>
+    </div>
+  </div>
+
+  <label class="field">
+    {{ condition === 'change_pct' ? 'Porcentaje, para arriba o para abajo' : 'Valor' }}
+    <span class="field-control">
+      @if (unit !== '%') { <span class="unit" aria-hidden="true">{{ unit }}</span> }
+      <input class="num" name="value" inputmode="decimal" autocomplete="off" [(ngModel)]="value" [placeholder]="condition === 'change_pct' ? '5' : '0,00'" />
+      @if (unit === '%') { <span class="unit" aria-hidden="true">%</span> }
+    </span>
+    <span class="caption num">
+      @if (currentText) {
+        Hoy {{ currentText }}@if (currentWhere) { en {{ currentWhere }} } · {{ sourceName }}.
+        @if (condition === 'change_pct') { Cuenta desde el valor de hoy. }
+      } @else if (boardLoading) {
+        Buscando el dato de las casas…
+      } @else if (targetKind === 'currency' || selected) {
+        Todavía no hay un dato fresco de esta fuente: la alerta empieza a contar cuando llegue.
+      }
+    </span>
+  </label>
+  @if (current) {
+    <button type="button" class="link-btn caption" (click)="suggest()">{{ condition === 'change_pct' ? 'Usar 5 %' : condition === 'above' ? 'Sugerir 5 % arriba del valor de hoy' : 'Sugerir 5 % abajo del valor de hoy' }}</button>
+  }
+
+  <fieldset class="field channels">
+    <legend>Avisame por</legend>
+    @if (pushOffered) {
+      <label class="check" [class.is-off]="!pushReady">
+        <input type="checkbox" name="push" [ngModel]="usePush && pushReady" (ngModelChange)="usePush = $event" [disabled]="!pushReady" />
+        Notificación del navegador
+      </label>
+    }
+    @if (telegramOffered) {
+      <label class="check" [class.is-off]="!telegramReady">
+        <input type="checkbox" name="telegram" [ngModel]="useTelegram && telegramReady" (ngModelChange)="useTelegram = $event" [disabled]="!telegramReady" />
+        Telegram
+      </label>
+    }
+    @if (noChannel) {
+      <span class="caption">Todavía no activaste ningún canal. <a routerLink="/alertas" fragment="canales">Activalo en Alertas</a>.</span>
+    }
+  </fieldset>
+
+  @if (preview; as p) {
+    <div class="preview" aria-label="Así te llega el aviso">
+      <span class="caption">Así te llega</span>
+      <p class="preview-title">{{ p.title }}</p>
+      <p class="caption preview-body">{{ p.body }}</p>
+    </div>
+  }
+
+  @if (error) {
+    <p class="notice notice-error" role="alert">{{ error }}</p>
+  }
+  @if (notice) {
+    <p class="notice notice-ok" role="status">{{ notice }}</p>
+  }
+  <button type="submit" class="btn btn-primary" [disabled]="saving || noChannel">{{ saving ? 'Creando…' : 'Crear alerta' }}</button>
+</form>

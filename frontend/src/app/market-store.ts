@@ -2,7 +2,7 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { catchError, forkJoin, of, Subscription } from 'rxjs';
 import { MarketService } from './market.service';
 import { formatDayMonth } from './format';
-import { Dashboard, FXList, FXQuote, Session } from './models';
+import { AlertServerChannels, Dashboard, FXList, FXQuote, Session } from './models';
 
 /**
  * Estado compartido entre la cabecera y las páginas (inicio y ficha de cada moneda):
@@ -26,6 +26,9 @@ export class MarketStore {
   readonly search = signal('');
   /** Sube con cada actualización: las páginas recargan sus datos al verlo cambiar. */
   readonly tick = signal(0);
+  /** Canales de alertas del servidor (GET /config). Sin ninguno, las alertas no se muestran. */
+  readonly alertServer = signal<AlertServerChannels>({ push: false, telegram: false });
+  readonly alertsEnabled = computed(() => this.alertServer().push || this.alertServer().telegram);
 
   readonly marketSource = computed(() => this.dashboard()?.sync?.market_source || 'CoinGecko');
   readonly bcpDate = computed(() => formatDayMonth(this.bcp()?.rate_date));

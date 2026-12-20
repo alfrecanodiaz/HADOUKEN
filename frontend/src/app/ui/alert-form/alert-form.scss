@@ -1,0 +1,176 @@
+// Formulario «Nueva alerta». Solo tokens (DESIGN.md § 2); campos, pestañas y avisos
+// vienen de styles.scss.
+
+:host {
+  display: block;
+}
+
+.alert-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+
+  .btn-primary {
+    width: 100%;
+  }
+
+  .unit {
+    color: var(--color-ink-muted);
+    font-size: var(--text-small);
+    font-weight: 600;
+  }
+
+  .field-control .coin {
+    flex: none;
+  }
+}
+
+// Pestañas segmentadas: opciones excluyentes dentro de un formulario.
+.seg {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+
+  &.seg-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  &.seg-5 {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .tab {
+    justify-content: center;
+    min-width: 0;
+    padding-inline: var(--space-1);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .tab:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+}
+
+.suggestions {
+  margin: 0;
+  padding: var(--space-1);
+  list-style: none;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+
+  button {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    width: 100%;
+    min-height: var(--touch-min);
+    padding: 0 var(--space-3);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--color-ink);
+    font-size: var(--text-small);
+    text-align: left;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--color-surface-muted);
+    }
+
+    b {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+}
+
+.sugg-price {
+  margin-left: auto;
+  color: var(--color-ink-muted);
+}
+
+.link-btn {
+  align-self: flex-start;
+  min-height: var(--touch-min);
+  margin-top: calc(var(--space-3) * -1);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-accent);
+  cursor: pointer;
+  text-align: left;
+}
+
+.channels {
+  margin: 0;
+  padding: 0;
+  border: 0;
+
+  legend {
+    margin-bottom: var(--space-1);
+    padding: 0;
+  }
+
+  a {
+    color: var(--color-accent);
+  }
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--touch-min);
+  color: var(--color-ink);
+  font-size: var(--text-body);
+  cursor: pointer;
+
+  input {
+    width: var(--space-5);
+    height: var(--space-5);
+    margin: 0;
+    accent-color: var(--color-accent);
+  }
+
+  &.is-off {
+    color: var(--color-ink-muted);
+    cursor: not-allowed;
+  }
+}
+
+// Vista previa del aviso: como una notificación del sistema, sin sombras.
+.preview {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+
+  p {
+    margin: 0;
+  }
+}
+
+.preview-title {
+  font-size: var(--text-small);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.preview-body {
+  overflow-wrap: anywhere;
+}
+
+.notice-ok {
+  background: var(--color-up-soft);
+  color: var(--color-up);
+}

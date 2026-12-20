@@ -1,0 +1,161 @@
+<!-- Alertas · tablero «Seguimiento» del canvas de propuestas, DESIGN.md § 4 -->
+<header class="al-head">
+  <p class="eyebrow">Avisos por notificación del navegador y Telegram, gratis</p>
+  <h1>Alertas</h1>
+  <p class="muted al-lead">Enterate cuando una cripto o el dólar llegan al valor que elegiste, sin tener Hadouken abierto.</p>
+</header>
+
+@if (store.error()) {
+  <p class="notice notice-error" role="alert">{{ store.error() }}</p>
+}
+
+@if (loadError) {
+  <p class="notice notice-error" role="alert">{{ loadError }}</p>
+} @else if (loading) {
+  <p class="muted al-loading" aria-busy="true">Actualizando…</p>
+} @else {
+  <div class="al-layout">
+    <div class="al-main">
+      <div class="tabs" role="tablist" aria-label="Alertas">
+        <button type="button" role="tab" class="tab" [class.is-active]="tab === 'active'" [attr.aria-selected]="tab === 'active'" (click)="setTab('active')">Mis alertas · <span class="num">{{ alerts.length }}</span></button>
+        <button type="button" role="tab" class="tab" [class.is-active]="tab === 'history'" [attr.aria-selected]="tab === 'history'" (click)="setTab('history')">Historial de avisos</button>
+      </div>
+
+      @if (listError) {
+        <p class="notice notice-error" role="alert">{{ listError }}</p>
+      }
+
+      @if (tab === 'active') {
+        @if (!alerts.length) {
+          <section class="card al-empty">
+            <h2 class="h3">Todavía no creaste alertas</h2>
+            <p class="muted">Elegí una cripto o el dólar, el valor y por dónde querés el aviso. Cuando el precio llegue, te avisamos una vez y la alerta queda esperando el próximo cruce.</p>
+          </section>
+        } @else {
+          <ul class="card al-list">
+            @for (alert of alerts; track alert.id) {
+              <li class="al-item" [class.is-paused]="!alert.active">
+                <a class="al-target" [routerLink]="alert.target_kind === 'asset' ? ['/moneda', alert.target] : ['/']" [fragment]="alert.target_kind === 'asset' ? undefined : 'divisas'">
+                  <app-coin [image]="alert.current.image ?? ''" [symbol]="coinSymbol(alert)" />
+                  <span class="al-text">
+                    <b>{{ alertTitle(alert) }}</b>
+                    <span class="caption num">{{ alertDetail(alert) }}</span>
+                    @if (!alert.armed && alert.active && rearmText(alert)) { <span class="caption num">{{ rearmText(alert) }}</span> }
+                    @if (firedText(alert)) { <span class="caption num">{{ firedText(alert) }}</span> }
+                  </span>
+                </a>
+                <div class="al-meta">
+                  @for (channel of alert.channels; track channel) {
+                    <span class="tag tag-neutral">{{ channelLabels[channel] }}</span>
+                  }
+                  @if (!alert.active) { <span class="tag tag-warn">Pausada</span> }
+                </div>
+                <div class="al-actions">
+                  @if (confirmDelete === alert.id) {
+                    <span class="caption">¿Borrar la alerta?</span>
+                    <button type="button" class="btn btn-ghost al-btn-sm" [disabled]="busy === alert.id" (click)="remove(alert)">Borrar</button>
+                    <button type="button" class="btn btn-ghost al-btn-sm" (click)="askDelete(null)">Cancelar</button>
+                  } @else {
+                    <button type="button" class="switch" role="switch" [attr.aria-checked]="alert.active" [disabled]="busy === alert.id" (click)="toggle(alert)" [attr.aria-label]="(alert.active ? 'Pausar ' : 'Reactivar ') + alertTitle(alert)">
+                      <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                      <span class="caption">{{ alert.active ? 'Activa' : 'Pausada' }}</span>
+                    </button>
+                    <button type="button" class="icon-btn" (click)="askDelete(alert.id)" [attr.aria-label]="'Borrar ' + alertTitle(alert)">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"></path><path d="M10 11v6M14 11v6"></path><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"></path><path d="M9 7V4h6v3"></path></svg>
+                    </button>
+                  }
+                </div>
+              </li>
+            }
+          </ul>
+          <p class="caption">{{ activeCount }} activas de {{ data!.limits.max_alerts }} posibles. Fuentes: {{ store.marketSource() }}, BCP vía Frankfurter, DolarPy, Cotizaciones Volpe y CriptoYa.</p>
+        }
+      } @else {
+        @if (!events.length) {
+          <section class="card al-empty">
+            <h2 class="h3">Todavía no hubo avisos</h2>
+            <p class="muted">Cuando una alerta se cumpla, el aviso queda anotado acá con la hora y el canal por el que salió.</p>
+          </section>
+        } @else {
+          <ul class="card al-list">
+            @for (event of events; track event.id) {
+              <li class="al-event">
+                <span class="al-text">
+                  <b>{{ event.title }}</b>
+                  <span class="caption">{{ event.body }}</span>
+                  @if (event.error) { <span class="caption al-error">No se pudo enviar: {{ event.error }}</span> }
+                </span>
+                <span class="al-event-meta">
+                  <span class="caption num">{{ formatDateTime(event.triggered_at) }}</span>
+                  <span class="tag" [class.tag-neutral]="!event.error" [class.tag-warn]="!!event.error">{{ channelLabels[event.channel] }} · {{ event.error ? 'Falló' : 'Enviado' }}</span>
+                </span>
+              </li>
+            }
+          </ul>
+          <p class="caption">Se guardan los avisos de los últimos 90 días.</p>
+        }
+      }
+    </div>
+
+    <aside class="al-side">
+      <article class="card al-new" aria-labelledby="al-new-title">
+        <h2 id="al-new-title" class="h3">Nueva alerta</h2>
+        <app-alert-form [channels]="data!.channels" (created)="onCreated()" />
+      </article>
+
+      <article class="card al-channels" id="canales" aria-labelledby="al-ch-title">
+        <h2 id="al-ch-title" class="h3">Canales</h2>
+
+        @if (data!.channels.push.enabled) {
+          <section class="al-channel" aria-labelledby="al-push-title">
+            <div class="al-channel-head">
+              <h3 id="al-push-title">Notificaciones del navegador</h3>
+              <span class="tag" [class.tag-neutral]="push !== 'on'">{{ push === 'on' ? 'Activadas' : 'Desactivadas' }}</span>
+            </div>
+            @if (push === 'unsupported') {
+              <p class="caption">Este navegador no admite notificaciones web. En iPhone, primero agregá Hadouken a la pantalla de inicio.</p>
+            } @else if (push === 'denied') {
+              <p class="notice notice-warn">Bloqueaste las notificaciones para este sitio. Habilitalas desde la configuración del navegador y volvé a esta página.</p>
+            } @else {
+              <p class="caption">Te llegan aunque Hadouken esté cerrado, mientras el navegador esté abierto o en segundo plano.</p>
+              <button type="button" class="btn btn-ghost" [disabled]="pushBusy" (click)="togglePush()">
+                {{ pushBusy ? 'Un momento…' : push === 'on' ? 'Desactivar en este navegador' : 'Activar en este navegador' }}
+              </button>
+            }
+            @if (pushError) { <p class="notice notice-error" role="alert">{{ pushError }}</p> }
+            @if ((data!.channels.push.subscriptions ?? 0) > 0) {
+              <p class="caption num">{{ data!.channels.push.subscriptions === 1 ? 'Un navegador recibe tus avisos.' : data!.channels.push.subscriptions + ' navegadores reciben tus avisos.' }}</p>
+            }
+          </section>
+        }
+
+        @if (data!.channels.telegram.enabled) {
+          <section class="al-channel" aria-labelledby="al-tg-title">
+            <div class="al-channel-head">
+              <h3 id="al-tg-title">Telegram</h3>
+              <span class="tag" [class.tag-neutral]="!data!.channels.telegram.linked">{{ data!.channels.telegram.linked ? 'Vinculado' : 'Sin vincular' }}</span>
+            </div>
+            @if (data!.channels.telegram.linked) {
+              <p class="caption">Los avisos llegan al chat {{ data!.channels.telegram.chat_name }}. También podés escribirle /stop al bot.</p>
+              <button type="button" class="btn btn-ghost" [disabled]="telegramBusy" (click)="unlinkTelegram()">Desvincular Telegram</button>
+            } @else if (telegramUrl) {
+              <a class="btn btn-ghost" [href]="telegramUrl" target="_blank" rel="noopener">Abrir Telegram</a>
+              <p class="caption" role="status">Tocá «Iniciar» en el chat del bot. El enlace sirve una sola vez y vence a las {{ telegramExpires }}; esta página se actualiza sola.</p>
+            } @else {
+              <p class="caption">Abrís el bot de Hadouken, tocás «Iniciar» y listo. No compartimos tu número.</p>
+              <button type="button" class="btn btn-ghost" [disabled]="telegramBusy" (click)="linkTelegram()">{{ telegramBusy ? 'Un momento…' : 'Vincular Telegram' }}</button>
+            }
+            @if (telegramError) { <p class="notice notice-error" role="alert">{{ telegramError }}</p> }
+          </section>
+        }
+
+        @if (anyChannelReady) {
+          <button type="button" class="link-btn caption" [disabled]="testBusy" (click)="sendTest()">{{ testBusy ? 'Mandando…' : 'Mandarme un aviso de prueba' }}</button>
+          @if (testResult) { <p class="caption" role="status">{{ testResult }}</p> }
+        }
+
+        <p class="caption">Para no llenarte de avisos, cada alerta avisa una vez al cruzar el valor y se vuelve a armar cuando el precio vuelve {{ marginText }} atrás; entre dos avisos de la misma alerta pasan al menos {{ data!.limits.min_gap_minutes }} minutos y nunca más de {{ data!.limits.max_per_hour }} alertas por hora.</p>
+      </article>
+    </aside>
+  </div>
+}

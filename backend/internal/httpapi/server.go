@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"agente-hadoken/backend/internal/alerts"
 	"agente-hadoken/backend/internal/market"
 	"agente-hadoken/backend/internal/security"
 	"agente-hadoken/backend/internal/storage"
@@ -24,12 +25,13 @@ type API struct {
 	auth        *security.Auth
 	syncer      *market.Syncer
 	allowSignup bool
+	alerts      *alerts.Engine
 }
 
 var sortOptions = map[string]bool{"": true, "gainers": true, "losers": true, "volume": true}
 
-func New(store *storage.Store, auth *security.Auth, syncer *market.Syncer, allowSignup bool) http.Handler {
-	api := &API{store: store, auth: auth, syncer: syncer, allowSignup: allowSignup}
+func New(store *storage.Store, auth *security.Auth, syncer *market.Syncer, allowSignup bool, engine *alerts.Engine) http.Handler {
+	api := &API{store: store, auth: auth, syncer: syncer, allowSignup: allowSignup, alerts: engine}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", api.health)
 	mux.HandleFunc("POST /api/v1/login", api.login)
@@ -51,6 +53,16 @@ func New(store *storage.Store, auth *security.Auth, syncer *market.Syncer, allow
 	mux.Handle("GET /api/v1/portfolio/history", api.requireAuth(http.HandlerFunc(api.portfolioHistory)))
 	mux.Handle("POST /api/v1/portfolio/transactions", api.requireAuth(http.HandlerFunc(api.addPortfolioTx)))
 	mux.Handle("DELETE /api/v1/portfolio/transactions/{id}", api.requireAuth(http.HandlerFunc(api.deletePortfolioTx)))
+	mux.Handle("GET /api/v1/alerts", api.requireAlerts(api.listAlerts))
+	mux.Handle("POST /api/v1/alerts", api.requireAlerts(api.createAlert))
+	mux.Handle("GET /api/v1/alerts/events", api.requireAlerts(api.alertEvents))
+	mux.Handle("POST /api/v1/alerts/test", api.requireAlerts(api.testAlert))
+	mux.Handle("PATCH /api/v1/alerts/{id}", api.requireAlerts(api.updateAlert))
+	mux.Handle("DELETE /api/v1/alerts/{id}", api.requireAlerts(api.deleteAlert))
+	mux.Handle("POST /api/v1/push/subscriptions", api.requireAlerts(api.subscribePush))
+	mux.Handle("DELETE /api/v1/push/subscriptions", api.requireAlerts(api.unsubscribePush))
+	mux.Handle("POST /api/v1/telegram/link", api.requireAlerts(api.linkTelegram))
+	mux.Handle("DELETE /api/v1/telegram/link", api.requireAlerts(api.unlinkTelegram))
 	mux.Handle("GET /api/v1/events", api.requireAuth(http.HandlerFunc(api.events)))
 	// Cualquier otra ruta /api/ responde 404 en JSON: no cae en el index del SPA.
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
@@ -119,7 +131,11 @@ func (a *API) sessionBody(user string) map[string]any {
 }
 
 func (a *API) publicConfig(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"signup_enabled": a.allowSignup})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"signup_enabled": a.allowSignup,
+		// Canales de alertas configurados; sin ninguno la interfaz oculta las alertas.
+		"alerts": map[string]bool{"push": a.alerts.PushEnabled(), "telegram": a.alerts.TelegramEnabled()},
+	})
 }
 
 func (a *API) register(w http.ResponseWriter, r *http.Request) {

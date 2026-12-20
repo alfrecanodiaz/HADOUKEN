@@ -62,6 +62,16 @@ componentes base, formato de números y checklist para cada PR de UI. Es obligat
   El gráfico del valor (7 d, 30 d, 90 d, 1 año o todo) se arma con `price_history` y el dólar del BCP de
   cada momento; si una moneda todavía no tiene historial, usa el precio de la última operación. Máximo
   2000 operaciones por cuenta.
+- **Alertas** (`/alertas` y tarjeta en la ficha): cada cuenta crea alertas de precio de una cripto (sube
+  de, baja de o cambia un %) o de una divisa en guaraníes (USD, BRL, ARS, EUR con el dato oficial del BCP;
+  las cuatro y USDT con la mejor venta o la mejor compra de las casas de cambio). Avisan por **Web Push**
+  (claves VAPID propias, sin proveedor) y por **Telegram** (un bot de la Bot API). Las dos vías son
+  gratis. Las evalúa el syncer después de cada sincronización, dentro del lock de los workers. Anti-spam:
+  una alerta que avisó se vuelve a armar recién cuando el precio vuelve 0,5 % atrás, entre dos avisos de
+  la misma alerta pasan 30 minutos como mínimo y una cuenta recibe como mucho 20 alertas por hora. Un dato
+  de casas de más de 3 h no dispara avisos. Máximo 50 alertas y 10 navegadores por cuenta; los avisos se
+  guardan 90 días. **Sin claves VAPID ni token de Telegram, la función queda oculta** (ver «Alertas» más
+  abajo).
 - En Render (plan free) la base SQLite se borra en cada deploy: por eso `render.yaml` deja
   `ALLOW_SIGNUP=false` hasta pasar a Postgres gestionado (`DATABASE_URL`).
 - Los datos son informativos: no son asesoramiento financiero.
@@ -85,6 +95,12 @@ componentes base, formato de números y checklist para cada PR de UI. Es obligat
 | `GET /api/v1/portfolio/history?days=30` | sesión | valor y costo de la cartera en el tiempo (`days` 7, 30, 90, 365 o 0 = todo), en USD y ₲ |
 | `POST /api/v1/portfolio/transactions` | sesión | agrega una compra o venta: `asset_id`, `side` (`buy`/`sell`), `quantity`, `price`, `currency` (`USD` por defecto o `PYG`), `executed_at` (RFC 3339), `note`; 409 si vende más de lo que tenía |
 | `DELETE /api/v1/portfolio/transactions/{id}` | sesión | borra una operación propia; 409 si deja una venta sin respaldo |
+| `GET /api/v1/alerts` | sesión | alertas de la cuenta con el valor actual de cada objetivo, estado de los canales (clave VAPID pública, navegadores suscriptos, Telegram vinculado) y límites; 404 si el servidor no tiene canales |
+| `POST /api/v1/alerts` | sesión | crea una alerta: `target_kind` (`asset`/`currency`), `target` (id o moneda), `source` (`BCP`, `sell` o `buy`, solo divisas), `condition` (`above`, `below`, `change_pct`), `value`, `channels` (`push`, `telegram`); 400 si ya se cumple |
+| `PATCH /api/v1/alerts/{id}`, `DELETE /api/v1/alerts/{id}` | sesión | pausa o reactiva (`{"active": false}`) y borra una alerta propia |
+| `GET /api/v1/alerts/events`, `POST /api/v1/alerts/test` | sesión | historial de avisos (90 días) y aviso de prueba por los canales activos |
+| `POST/DELETE /api/v1/push/subscriptions` | sesión | guarda o borra la suscripción de Web Push de un navegador (solo servicios de push conocidos: Google, Mozilla, Apple, Microsoft) |
+| `POST/DELETE /api/v1/telegram/link` | sesión | enlace de un solo uso (15 min) `t.me/<bot>?start=<código>` para vincular Telegram, y desvincular |
 | `GET /api/v1/events` | solo admin | registro del sistema |
 
 Cualquier otra ruta bajo `/api/` responde 404 en JSON. El resto lo sirve el frontend: los archivos que
@@ -99,6 +115,7 @@ en todas las respuestas.
 | `/` | Inicio «Mercado» (anclas `#mercado`, `#resumen`, `#cripto`, `#divisas`) |
 | `/moneda/{id}` | Ficha de una moneda: precio con su equivalente en guaraníes, gráfico de 24 h, 7 d, 30 d, 90 d y 1 año, cifras, rango de 24 h, conversor y variaciones |
 | `/cartera` | Cartera: valor total en USD o ₲, resultado, gráfico del valor contra lo pagado, tenencias, operaciones, distribución y formulario para agregar compras y ventas |
+| `/alertas` | Alertas: lista con estado (activa, pausada, ya avisó), historial de avisos, formulario «Nueva alerta» y canales (notificaciones de este navegador y Telegram). Solo aparece si el servidor tiene algún canal |
 
 La app es una cáscara (`app.ts`: login, cabecera, pie) con un `router-outlet`. El estado compartido
 (sesión, resumen, favoritos, BCP, buscador) vive en `market-store.ts` con signals; cada página carga sus
@@ -159,6 +176,39 @@ cambiar el esquema agregá un archivo nuevo en las dos carpetas; nunca edites un
    ```
 
    Abrí `http://localhost:4200`.
+
+## Alertas: Web Push y Telegram
+
+Las dos vías son gratis y opcionales; con una alcanza para mostrar la función.
+
+**Web Push.** Generá las claves una sola vez y guardalas en `.env` (o en las variables del servicio):
+
+```bash
+cd backend && go run ./cmd/vapid
+```
+
+Copiá `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY`, y poné en `VAPID_SUBJECT` un `mailto:` o una URL `https://`
+de contacto (los servicios de push lo usan si hay problemas). Si cambiás las claves, los navegadores tienen
+que volver a activar las notificaciones. Web Push necesita HTTPS (o `localhost`). El service worker es
+`frontend/public/sw.js` y solo muestra los avisos.
+
+**Telegram.** Crear el bot es abrir una cuenta de terceros: lo decide y lo hace el dueño del proyecto.
+
+1. En Telegram, abrí [@BotFather](https://t.me/BotFather) y mandá `/newbot`.
+2. Elegí el nombre visible (por ejemplo «Hadouken alertas») y un usuario que termine en `bot`.
+3. BotFather responde con el token: va en `TELEGRAM_BOT_TOKEN` (nunca en el repositorio ni en el chat).
+4. Opcional: `/setdescription` y `/setuserpic` en BotFather, y `PUBLIC_BASE_URL` (por ejemplo
+   `https://tu-dominio`) para que los mensajes traigan el enlace a la moneda.
+
+El backend lee los mensajes del bot con `getUpdates` (no hace falta webhook ni URL pública): `/start
+<código>` vincula el chat con la cuenta que generó el enlace y `/stop` lo desvincula. Si la persona bloquea
+el bot o el navegador anula la suscripción, se desvincula solo.
+
+**Probar sin cuentas de terceros.** `go run ./cmd/simulador` levanta una Bot API y un servicio de push
+falsos (`127.0.0.1:9200` y `:9100`); arrancá el backend con las variables que imprime. Para simular que
+alguien le escribe al bot: `curl -X POST localhost:9200/_sim/send -d '{"chat_id":1,"username":"ana","text":"/start CODIGO"}'`.
+Lo enviado se ve en `GET :9200/_sim/messages` y los avisos push ya descifrados en `GET :9100/_sim/messages`.
+`WEB_PUSH_EXTRA_HOSTS` es solo para esto: en producción va vacía.
 
 ## Acceso
 

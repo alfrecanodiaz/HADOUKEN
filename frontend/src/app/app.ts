@@ -21,7 +21,7 @@ import { Session } from './models';
 /**
  * Cáscara de la app: login, cabecera fija (barra global + navegación), pie,
  * «Volver arriba» y navegación inferior. Cada página entra por el router:
- * `/` (inicio), `/moneda/:id` (ficha de cada moneda) y `/cartera`.
+ * `/` (inicio), `/moneda/:id` (ficha de cada moneda), `/cartera` y `/alertas`.
  *
  * `app.scss` va sin encapsular: tiene la cabecera y el inicio, y la comparten
  * las páginas (moneda, icono, tabla, gráfico). La ficha suma sus estilos propios.
@@ -126,6 +126,9 @@ export class App implements OnInit, OnDestroy {
     this.market.config().subscribe({
       next: (config) => {
         this.signupEnabled = config.signup_enabled;
+        if (config.alerts) {
+          this.store.alertServer.set(config.alerts);
+        }
         this.render();
       },
       error: () => undefined,

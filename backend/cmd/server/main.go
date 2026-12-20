@@ -10,9 +10,11 @@ import (
 	"syscall"
 	"time"
 
+	"agente-hadoken/backend/internal/alerts"
 	"agente-hadoken/backend/internal/config"
 	"agente-hadoken/backend/internal/httpapi"
 	"agente-hadoken/backend/internal/market"
+	"agente-hadoken/backend/internal/notify"
 	"agente-hadoken/backend/internal/security"
 	"agente-hadoken/backend/internal/storage"
 )
@@ -45,13 +47,18 @@ func run() error {
 	}
 
 	syncer := market.NewSyncer(store, cfg)
+	engine, err := newAlerts(cfg, store, syncer)
+	if err != nil {
+		return err
+	}
+	syncer.SetAlerts(engine)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	syncer.Start(ctx)
 
 	server := &http.Server{
 		Addr:              cfg.BindAddress,
-		Handler:           httpapi.New(store, auth, syncer, cfg.AllowSignup),
+		Handler:           httpapi.New(store, auth, syncer, cfg.AllowSignup, engine),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -83,4 +90,29 @@ func newLogger(cfg config.Config) *slog.Logger {
 		return slog.New(slog.NewJSONHandler(os.Stdout, options))
 	}
 	return slog.New(slog.NewTextHandler(os.Stdout, options))
+}
+
+// newAlerts arma las alertas con los canales configurados. Sin claves VAPID ni
+// token de Telegram el motor queda apagado y la interfaz oculta la función.
+func newAlerts(cfg config.Config, store *storage.Store, syncer *market.Syncer) (*alerts.Engine, error) {
+	var push *notify.WebPush
+	if cfg.PushConfigured() {
+		vapid, err := notify.ParseVAPID(cfg.VAPIDPublicKey, cfg.VAPIDPrivateKey, cfg.VAPIDSubject)
+		if err != nil {
+			return nil, err
+		}
+		push = notify.NewWebPush(vapid, cfg.WebPushExtraHosts)
+	}
+	var telegram *notify.Telegram
+	if cfg.TelegramBotToken != "" {
+		telegram = notify.NewTelegram(cfg.TelegramAPIBase, cfg.TelegramBotToken)
+	}
+	engine := alerts.New(store, push, telegram, cfg.PublicBaseURL, func() string {
+		if source := syncer.Status().MarketSource; source != "" {
+			return source
+		}
+		return "CoinGecko"
+	})
+	slog.Info("alertas", "web_push", push != nil, "telegram", telegram != nil)
+	return engine, nil
 }

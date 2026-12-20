@@ -5,6 +5,13 @@ export interface Session {
 
 export interface PublicConfig {
   signup_enabled: boolean;
+  /** Canales de alertas configurados en el servidor; sin ninguno, las alertas se ocultan. */
+  alerts?: AlertServerChannels;
+}
+
+export interface AlertServerChannels {
+  push: boolean;
+  telegram: boolean;
 }
 
 export interface FearGreed {
@@ -277,4 +284,99 @@ export interface NewPortfolioTx {
   currency: TxCurrency;
   executed_at: string;
   note: string;
+}
+
+// Alertas de precio (fase 6)
+
+export type AlertTargetKind = 'asset' | 'currency';
+export type AlertCondition = 'above' | 'below' | 'change_pct';
+/** Fuente de una alerta de divisa: oficial del BCP, mejor venta o mejor compra en casas. */
+export type AlertSource = '' | 'BCP' | 'sell' | 'buy';
+export type AlertChannel = 'push' | 'telegram';
+
+/** Valor actual del objetivo de una alerta, con su nombre y su fuente. */
+export interface AlertReading {
+  value: number;
+  name: string;
+  symbol?: string;
+  image?: string;
+  source: string;
+  where?: string;
+  stale?: boolean;
+}
+
+export interface PriceAlert {
+  id: number;
+  target_kind: AlertTargetKind;
+  target: string;
+  source: AlertSource;
+  condition: AlertCondition;
+  value: number;
+  base_value: number;
+  channels: AlertChannel[];
+  active: boolean;
+  armed: boolean;
+  last_value: number;
+  created_at: string;
+  last_triggered_at?: string;
+  current: AlertReading;
+  available: boolean;
+  path: string;
+}
+
+export interface NewAlert {
+  target_kind: AlertTargetKind;
+  target: string;
+  source: AlertSource;
+  condition: AlertCondition;
+  value: number;
+  channels: AlertChannel[];
+}
+
+export interface AlertChannels {
+  push: { enabled: boolean; public_key?: string; subscriptions?: number };
+  telegram: { enabled: boolean; linked: boolean; chat_name?: string; linked_at?: string };
+}
+
+export interface AlertLimits {
+  max_alerts: number;
+  min_gap_minutes: number;
+  rearm_margin: number;
+  max_per_hour: number;
+  min_change_pct: number;
+  max_change_pct: number;
+}
+
+export interface AlertList {
+  items: PriceAlert[];
+  channels: AlertChannels;
+  limits: AlertLimits;
+}
+
+export interface AlertEvent {
+  id: number;
+  alert_id: number;
+  triggered_at: string;
+  value: number;
+  channel: AlertChannel;
+  title: string;
+  body: string;
+  delivered_at?: string;
+  error?: string;
+}
+
+export interface AlertEventList {
+  items: AlertEvent[];
+}
+
+export interface TelegramLinkResponse {
+  url: string;
+  expires_at: string;
+}
+
+/** Suscripción de Web Push como la entrega PushSubscription.toJSON(). */
+export interface PushSubscriptionBody {
+  endpoint: string;
+  expirationTime?: number | null;
+  keys: { p256dh: string; auth: string };
 }

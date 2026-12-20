@@ -1,0 +1,283 @@
+// Alertas · tablero «Seguimiento». Solo tokens (DESIGN.md § 2); tarjetas, pestañas,
+// etiquetas, botones y avisos vienen de styles.scss.
+
+:host {
+  display: block;
+  padding-block: var(--space-6) var(--space-14);
+}
+
+.al-head {
+  display: grid;
+  gap: var(--space-2);
+
+  h1 {
+    font-size: var(--text-headline);
+    line-height: 1.1;
+    letter-spacing: var(--tracking-heading);
+  }
+}
+
+.al-lead {
+  max-width: 60ch;
+}
+
+.notice {
+  margin-top: var(--space-4);
+}
+
+.al-loading {
+  margin-top: var(--space-6);
+}
+
+.al-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: var(--space-6);
+  margin-top: var(--space-6);
+}
+
+.al-main,
+.al-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.al-empty {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.al-list {
+  margin: 0;
+  padding: var(--space-1) var(--space-6);
+  list-style: none;
+}
+
+.al-item,
+.al-event {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-4);
+  padding-block: var(--space-4);
+  border-top: 1px solid var(--color-border);
+
+  &:first-child {
+    border-top: 0;
+  }
+}
+
+.al-event {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.al-item.is-paused .al-text b {
+  color: var(--color-ink-muted);
+}
+
+.al-target {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  color: var(--color-ink);
+  text-decoration: none;
+
+  &:hover b {
+    color: var(--color-accent);
+  }
+
+  .coin {
+    flex: none;
+  }
+}
+
+.al-text {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+
+  b {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+}
+
+.al-error {
+  color: var(--color-down);
+}
+
+.al-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+
+.al-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.al-btn-sm {
+  min-height: var(--touch-min);
+  padding: 0 var(--space-4);
+}
+
+.al-event-meta {
+  display: grid;
+  justify-items: end;
+  gap: var(--space-1);
+}
+
+// Interruptor de activa/pausada: 44 px de alto táctil, pista de 40 × 24 px.
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch-min);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+
+  &:disabled {
+    cursor: progress;
+  }
+}
+
+.switch-track {
+  position: relative;
+  display: inline-block;
+  width: var(--space-10);
+  height: var(--space-6);
+  border-radius: var(--radius-pill);
+  background: var(--color-border-strong);
+  transition: background var(--ease);
+}
+
+.switch-thumb {
+  position: absolute;
+  top: var(--space-1);
+  left: var(--space-1);
+  width: var(--space-4);
+  height: var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+}
+
+.switch[aria-checked='true'] {
+  .switch-track {
+    background: var(--color-accent);
+  }
+
+  .switch-thumb {
+    transform: translateX(var(--space-4));
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .switch-thumb {
+    transition: transform var(--dur-fast) var(--ease-out);
+  }
+}
+
+.al-channels {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.al-channel {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+
+  .btn {
+    justify-self: start;
+  }
+
+  .notice {
+    margin: 0;
+  }
+}
+
+.al-channel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+
+  h3 {
+    font-size: var(--text-body);
+    font-weight: 600;
+  }
+}
+
+.link-btn {
+  align-self: flex-start;
+  min-height: var(--touch-min);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-accent);
+  cursor: pointer;
+  text-align: left;
+}
+
+@media (max-width: 1100px) {
+  .al-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .al-side {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    align-items: start;
+  }
+}
+
+@media (max-width: 760px) {
+  .al-side {
+    display: flex;
+  }
+
+  .al-list {
+    padding-inline: var(--space-4);
+  }
+
+  // En celular las etiquetas y los controles pasan debajo del texto.
+  .al-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'target target'
+      'meta actions';
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .al-target {
+    grid-area: target;
+  }
+
+  .al-meta {
+    grid-area: meta;
+    justify-content: flex-start;
+  }
+
+  .al-actions {
+    grid-area: actions;
+  }
+
+  .al-event {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .al-event-meta {
+    justify-items: start;
+  }
+}

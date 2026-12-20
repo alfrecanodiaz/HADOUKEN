@@ -8,6 +8,8 @@ import { MarketStore } from '../../market-store';
 import { MarketService } from '../../market.service';
 import { Coin } from '../../ui/coin';
 import { Trend } from '../../ui/trend';
+import { AlertForm } from '../../ui/alert-form/alert-form';
+import { alertDetail, describeCondition } from '../../alert-text';
 import {
   changePercent,
   formatCompact,
@@ -22,7 +24,7 @@ import {
   linePath,
   trendClass,
 } from '../../format';
-import { Asset, BackfillState, HistoryPoint } from '../../models';
+import { AlertChannels, Asset, BackfillState, HistoryPoint, PriceAlert } from '../../models';
 
 /**
  * Períodos del gráfico, en horas. El historial es escalonado (docs/PLAN.md § 3): un
@@ -44,7 +46,7 @@ interface ChartSeries {
  * rango de 24 h, conversor y variaciones. Solo datos que el backend ya guarda.
  */
 @Component({
-  imports: [FormsModule, RouterLink, Coin, Trend],
+  imports: [FormsModule, RouterLink, Coin, Trend, AlertForm],
   selector: 'app-asset',
   templateUrl: './asset.html',
   styleUrl: './asset.scss',
@@ -68,6 +70,11 @@ export class AssetPage implements OnInit, OnDestroy {
   backfill: BackfillState = '';
   range: ChartRange = 24;
   amount = '1';
+  /** Alertas de esta moneda y canales de la cuenta (solo si el servidor tiene alertas). */
+  assetAlerts: PriceAlert[] = [];
+  alertChannels: AlertChannels | null = null;
+  readonly describeCondition = describeCondition;
+  readonly alertDetail = alertDetail;
   readonly ranges: { hours: ChartRange; label: string }[] = [
     { hours: 24, label: '24 h' },
     { hours: 168, label: '7 d' },
@@ -84,6 +91,7 @@ export class AssetPage implements OnInit, OnDestroy {
   private routeSub?: Subscription;
   private assetSub?: Subscription;
   private historySub?: Subscription;
+  private alertsSub?: Subscription;
   private started = false;
 
   constructor() {
@@ -98,6 +106,30 @@ export class AssetPage implements OnInit, OnDestroy {
           this.load(false);
         }
       });
+    });
+    // La configuración del servidor llega después: al saber que hay alertas, se cargan.
+    effect(() => {
+      if (this.store.alertsEnabled()) {
+        untracked(() => this.loadAlerts());
+      }
+    });
+  }
+
+  loadAlerts(): void {
+    if (!this.store.alertsEnabled() || !this.id) {
+      return;
+    }
+    const id = this.id;
+    this.alertsSub?.unsubscribe();
+    this.alertsSub = this.market.alerts().subscribe({
+      next: (list) => {
+        if (id === this.id) {
+          this.assetAlerts = list.items.filter((a) => a.target_kind === 'asset' && a.target === id);
+          this.alertChannels = list.channels;
+          this.render();
+        }
+      },
+      error: () => undefined,
     });
   }
 
@@ -118,6 +150,8 @@ export class AssetPage implements OnInit, OnDestroy {
       this.started = true;
       window.scrollTo({ top: 0, behavior: 'auto' });
       this.load(true);
+      this.assetAlerts = [];
+      this.loadAlerts();
     });
   }
 
@@ -125,6 +159,7 @@ export class AssetPage implements OnInit, OnDestroy {
     this.routeSub?.unsubscribe();
     this.assetSub?.unsubscribe();
     this.historySub?.unsubscribe();
+    this.alertsSub?.unsubscribe();
   }
 
   /** Carga el activo y el historial del período elegido. */

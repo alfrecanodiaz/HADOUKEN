@@ -60,7 +60,7 @@ func TestSPAHandlerWithoutBuild(t *testing.T) {
 }
 
 func TestUnknownAPIRouteIsJSON404(t *testing.T) {
-	handler := New(nil, nil, nil, false)
+	handler := New(nil, nil, nil, false, nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/no-existe", nil))
 	if rec.Code != http.StatusNotFound {

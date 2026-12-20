@@ -126,6 +126,8 @@ sus estilos propios en su `.scss` (como `pages/asset/asset.scss`).
 | `.pill` | Atajo | Píldora blanca con icono en `accent`; lleva a una sección o acción. |
 | `.trend` (+ `-up` / `-down` / `-flat`) | Variación con triángulo | Usar el componente `<app-trend [value]>` (`ui/trend.ts`): incluye el texto oculto. |
 | `.coin` (+ `.coin-lg`) | Logo del activo | Componente `<app-coin [image] [symbol]>` (`ui/coin.ts`): 28 px, 40 px en la ficha; sin imagen, la inicial sobre `surface-muted`. |
+| `.switch` | Interruptor activa/pausada | `role="switch"` con `aria-checked` y `aria-label`; pista de 40 × 24 px (`--space-10` × `--space-6`) en `border-strong` o `accent` con el texto «Activa»/«Pausada» al lado; 44 px de alto táctil. Solo en `pages/alerts`. |
+| `.seg` (`.seg-3`, `.seg-5`) | Pestañas segmentadas | Opciones excluyentes dentro de un formulario (2, 3 o 5 columnas iguales con borde). En `ui/alert-form`; la cartera usa el mismo patrón (`.pf-side-tabs`). |
 | `.star-btn` (`.is-on`) | Favorito | Botón de 44 px con `aria-pressed` y `aria-label` «Agregar/Quitar … de favoritos». |
 
 ### Iconos
@@ -164,8 +166,9 @@ sus estilos propios en su `.scss` (como `pages/asset/asset.scss`).
   se carga el último año, fuente con la resolución del período, mínimo, máximo y variación del período en chip →
   cifras (capitalización, volumen, ranking). Al costado (360 px; debajo con menos de 1100 px): rango de
   24 h (barra con `--color-up-vivid` y marca del precio), conversor moneda → USD → PYG y variaciones de
-  1 h, 24 h y 7 d. No se muestran datos que no guardamos (oferta circulante, máximo histórico) ni
-  acciones de fases futuras (cartera, alertas). Si la moneda no existe: «No encontramos esa moneda» con
+  1 h, 24 h y 7 d, y (si el servidor tiene alertas) la tarjeta «Alertas de {símbolo}»: lista corta de las
+  alertas de esa moneda, el formulario «Nueva alerta» con el activo fijo y el enlace a `/alertas`. No se
+  muestran datos que no guardamos (oferta circulante, máximo histórico). Si la moneda no existe: «No encontramos esa moneda» con
   el botón «Ver el mercado».
 - **Cartera** (`/cartera`, tablero «Cartera» del canvas): `eyebrow` → «Mi cartera» (`h1` en
   `--text-headline`) → valor total en `--text-display` → cambio del día (`.trend` y monto con signo) →
@@ -182,8 +185,28 @@ sus estilos propios en su `.scss` (como `pages/asset/asset.scss`).
   precio actual», fecha y hora, nota, total en USD y ₲, un único `.btn-primary`). En celular la tabla deja activo,
   tenencia y resultado. Los números que escribe la persona aceptan `0,5`, `1.445,17` y `0.5`
   (`parseDecimal`). Vacío: «Todavía no cargaste operaciones» con el formulario a mano.
+- **Alertas** (`/alertas`, tablero «Seguimiento» del canvas; solo si el servidor tiene Web Push o
+  Telegram): `eyebrow` → «Alertas» (`h1` en `--text-headline`) → frase de qué hace. Columna principal:
+  pestañas «Mis alertas · n» / «Historial de avisos» → lista en `.card` (logo o `₲` en `.coin`, título «Bitcoin
+  sube de $100.000,00», detalle «Hoy … · faltan 4,9 %» o «ya avisó» con el valor de rearme y el último
+  aviso, `.tag-neutral` por canal, `.tag-warn` «Pausada», interruptor y borrar con confirmación en línea).
+  El historial muestra título, texto, hora y canal con «Enviado» (`.tag-neutral`) o «Falló» (`.tag-warn`
+  y el motivo en `--color-down`). Al costado (360 px): «Nueva alerta» y «Canales» (`#canales`):
+  notificaciones de este navegador (activar o desactivar, aviso si están bloqueadas o no se admiten) y
+  Telegram (vincular con un enlace de un solo uso que se abre en otra pestaña; la página se actualiza
+  sola), «Mandarme un aviso de prueba» y la explicación del anti-spam. En celular las etiquetas y los
+  controles pasan debajo del texto de cada alerta.
+- **Formulario «Nueva alerta»** (`ui/alert-form`, se usa en `/alertas` y en la ficha): pestañas
+  segmentadas (`.seg`) Cripto / Divisa en guaraníes → buscador de activo con sugerencias, o moneda (USD,
+  BRL, ARS, EUR, USDT) y fuente (Oficial BCP / Venta casas / Compra casas; BCP deshabilitado para USDT) →
+  «Avisame cuando» Sube de / Baja de / Cambia % → valor con unidad (`$`, `₲` o `%`), el dato de hoy con su
+  fuente y «Sugerir 5 % …» → casillas de canal (deshabilitadas y desmarcadas si el canal no está activo,
+  con enlace a «Canales») → vista previa «Así te llega» (`surface-muted`, el mismo texto que manda el
+  servidor) → un único `.btn-primary` «Crear alerta».
 - **Rutas y navegación entre páginas:** los enlaces de la cabecera y la navegación inferior apuntan a
-  `/#seccion` (salvo «Cartera», que es la ruta `/cartera` y queda marcada mientras se está en ella); desde otra página vuelven al inicio y bajan a la sección. Escribir en el buscador desde
+  `/#seccion` (salvo «Cartera» y «Alertas», que son rutas propias y quedan marcadas mientras se está en
+  ellas; «Alertas» solo aparece si el servidor tiene algún canal, y la navegación inferior pasa de cinco a
+  seis destinos); desde otra página vuelven al inicio y bajan a la sección. Escribir en el buscador desde
   la ficha lleva a la tabla. Al volver atrás desde una ficha, el inicio queda donde estaba. Cada página
   tiene su título en la pestaña del navegador («Bitcoin (BTC) · Hadouken»).
 - **Navegación y scroll** (como los sitios de mercado): los enlaces del menú llevan a su sección con
