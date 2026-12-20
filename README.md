@@ -242,6 +242,23 @@ Hay pruebas que hablan con los servicios de verdad. Leen variables del entorno o
 cd backend && go test ./internal/notify -run Live -v
 ```
 
+### Prueba de punta a punta y de navegador
+
+`go test ./internal/e2e` levanta la API, la base, el motor con el worker de Telegram y los dos simuladores,
+todo por HTTP: activa el navegador, vincula Telegram con `/start`, crea alertas, hace cruzar el precio,
+simula 429, `/stop` y una suscripción vencida, y revisa el historial.
+
+El guion de navegador recorre lo mismo desde la interfaz y mide el desborde a 1440 y 375 px. Necesita
+Playwright (no es dependencia del proyecto: `npm i -g playwright` y `NODE_PATH=$(npm root -g)`):
+
+```bash
+cd backend && go run ./cmd/simulador          # en una terminal
+# en otra: backend con las variables que imprime el simulador, ALLOW_SIGNUP=true y DATABASE_PATH=/tmp/alertas-e2e.db
+node scripts/e2e/alertas.mjs /tmp/capturas    # desde la raíz; la carpeta de capturas es opcional
+```
+
+Al terminar borrá la base descartable (`rm /tmp/alertas-e2e.db*`): ahí quedan las cuentas de prueba.
+
 ## Acceso
 
 - **URL:** http://127.0.0.1:8080/ (backend sirviendo el build) o http://localhost:4200 (`npm start`)

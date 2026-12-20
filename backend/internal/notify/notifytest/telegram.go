@@ -117,7 +117,7 @@ func (t *Telegram) Pending() int {
 func (t *Telegram) Sent() []SentMessage {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return append([]SentMessage(nil), t.sent...)
+	return append([]SentMessage{}, t.sent...)
 }
 
 func reply(w http.ResponseWriter, result any) {

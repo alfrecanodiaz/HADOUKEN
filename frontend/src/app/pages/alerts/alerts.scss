@@ -243,8 +243,12 @@
 }
 
 @media (max-width: 760px) {
+  // Columna única: las tarjetas ocupan todo el ancho. Con align-items: start
+  // (heredado de 1100 px) la tarjeta del formulario tomaba su ancho máximo de
+  // contenido y desbordaba 3 px a 375 px cuando había una moneda elegida.
   .al-side {
     display: flex;
+    align-items: stretch;
   }
 
   .al-list {

@@ -96,14 +96,14 @@ func (p *Push) Throttle(n int) {
 func (p *Push) Received() []PushMessage {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return append([]PushMessage(nil), p.received...)
+	return append([]PushMessage{}, p.received...)
 }
 
 // Errors devuelve los envíos rechazados, con el motivo.
 func (p *Push) Errors() []string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return append([]string(nil), p.errors...)
+	return append([]string{}, p.errors...)
 }
 
 func (p *Push) reject(w http.ResponseWriter, code int, reason string) {

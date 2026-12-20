@@ -185,8 +185,8 @@ minutos y esa moneda sale de Binance (4 llamadas: 365 velas diarias y 2160 horar
 | Login con Google | Google Identity (OAuth 2.0 / OpenID Connect) | Gratis. Con los alcances `openid email profile` no hace falta verificación completa; mostrar nombre y logo pide verificación de marca (2–3 días hábiles) | Documentado |
 | Login con Facebook | Facebook Login (Meta for Developers) | Gratis. `email` y `public_profile` no requieren revisión; sí piden URL de política de privacidad y una URL o callback de **borrado de datos** | Documentado |
 | Correo (verificación, recuperación, alertas) | **Resend** | 3.000/mes gratis (100/día); Pro US$ 20/mes por 50.000 | Documentado (terceros coinciden) |
-| Notificaciones web | Web Push (claves VAPID, service worker): RFC 8291 y RFC 8292. En iPhone y iPad solo con la app agregada a la pantalla de inicio (iOS 16.4+) | Gratis, sin proveedor | **En uso (fase 6).** Cifrado verificado con el ejemplo del apéndice A de RFC 8291; envío probado contra un servicio simulado. Sin probar todavía contra el push real de un navegador (necesita HTTPS) |
-| Alertas por Telegram | Telegram Bot API (`getUpdates`, `sendMessage`) | Gratis; crear el bot pide una cuenta de Telegram (@BotFather) | **En uso (fase 6)**, documentado y probado con una Bot API simulada; falta crear el bot real (decisión del dueño) |
+| Notificaciones web | Web Push (claves VAPID, service worker): RFC 8291 y RFC 8292. En iPhone y iPad solo con la app agregada a la pantalla de inicio (iOS 16.4+) | Gratis, sin proveedor | **En uso (fase 6).** Cifrado verificado con el ejemplo del apéndice A de RFC 8291; envío probado contra un servicio simulado que sigue RFC 8030/8291/8292. Prueba real lista (`TestLiveWebPush`), a correr cuando haya claves y una suscripción de un navegador |
+| Alertas por Telegram | Telegram Bot API (`getUpdates`, `sendMessage`) | Gratis; crear el bot pide una cuenta de Telegram (@BotFather) | **En uso (fase 6)**, documentado y probado con una Bot API simulada que sigue la documentación oficial; prueba real lista (`TestLiveTelegram`); falta crear el bot real (decisión del dueño) |
 | Alertas por WhatsApp | WhatsApp Business Platform (Meta) | Pago por plantilla; tarifa de Paraguay a confirmar en la tabla de Meta | A confirmar |
 | Noticias cripto | CryptoPanic API | Plan gratuito con token, 5 req/s; una modalidad pide «Powered by CryptoPanic» | A confirmar |
 | Noticias locales | RSS de medios (solo titular y enlace) | Gratis; revisar términos de cada medio | A investigar |
@@ -213,6 +213,15 @@ se cumple al crearla se rechaza. Las suscripciones push solo se aceptan para ser
 (evita que el servidor llame a direcciones arbitrarias). Sin claves VAPID ni token de Telegram las rutas
 responden 404 y la interfaz no muestra las alertas. Probado en SQLite y en Postgres 16, con un servicio de
 push y una Bot API simulados (`go run ./cmd/simulador`). Pasos para crear el bot: `README.md`, «Alertas».
+
+**Base común de canales (20/12/2026):** el aviso se redacta una vez (`notify.Notice`) y cada canal lo
+traduce con su plantilla (`PushPayload`, `TelegramHTML`). Los canales implementan `alerts.Channel` y el
+`Dispatcher` reparte, reintenta una vez ante un 429 corto y registra cada envío. Un canal nuevo (correo,
+WhatsApp) solo suma plantilla y canal. Pruebas en tres niveles: simuladores fieles a RFC 8030/8291/8292 y a
+la Bot API; una prueba de punta a punta en Go (`internal/e2e`: API, base, motor, worker de Telegram y los
+dos simuladores por HTTP) más un guion de navegador (`scripts/e2e/alertas.mjs`); y pruebas contra los
+servicios reales (`TestLiveWebPush`, `TestLiveTelegram`) que se saltean hasta cargar las variables
+`E2E_*` (placeholders en `.env.example`).
 
 ## 5. Login con Google y Facebook
 
