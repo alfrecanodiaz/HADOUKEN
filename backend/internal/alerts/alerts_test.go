@@ -204,7 +204,8 @@ func TestEngineDeliversByPushAndTelegram(t *testing.T) {
 	}
 	sent := f.bot.Sent()
 	last := sent[len(sent)-1]
-	if last.ChatID != 555 || !strings.Contains(last.Text, "Bitcoin superó $100.000,00") || !strings.HasSuffix(last.Text, "https://hadouken.example/moneda/bitcoin") {
+	if last.ChatID != 555 || last.ParseMode != "HTML" || !strings.HasPrefix(last.Plain, "Bitcoin superó $100.000,00\nAhora $100.250,00\nFuente: CoinGecko.") ||
+		!strings.HasSuffix(last.Text, `<a href="https://hadouken.example/moneda/bitcoin">Ver en Hadouken</a>`) {
 		t.Fatalf("Telegram recibido = %+v", last)
 	}
 	events, _ := f.store.AlertEvents(ctx, user, 10)
@@ -338,9 +339,9 @@ func TestEngineCurrencyAlerts(t *testing.T) {
 	if len(sent) != 2 {
 		t.Fatalf("avisos = %+v", sent)
 	}
-	texts := sent[0].Text + "\n" + sent[1].Text
-	if !strings.Contains(texts, "Dólar oficial BCP superó ₲\u00a07.000") || !strings.Contains(texts, "Ahora ₲\u00a07.012 · BCP vía Frankfurter") ||
-		!strings.Contains(texts, "Dólar en casas (mejor venta) bajó de ₲\u00a06.900") || !strings.Contains(texts, "Ahora ₲\u00a06.890 en Maxicambios · DolarPy") {
+	texts := sent[0].Plain + "\n" + sent[1].Plain
+	if !strings.Contains(texts, "Dólar oficial BCP superó ₲\u00a07.000\nAhora ₲\u00a07.012\nFuente: BCP vía Frankfurter") ||
+		!strings.Contains(texts, "Dólar en casas (mejor venta) bajó de ₲\u00a06.900\nAhora ₲\u00a06.890 en Maxicambios\nFuente: DolarPy") {
 		t.Fatalf("textos = %s", texts)
 	}
 

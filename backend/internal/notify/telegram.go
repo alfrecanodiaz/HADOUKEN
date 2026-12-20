@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -48,11 +49,16 @@ type TelegramUpdate struct {
 	} `json:"message"`
 }
 
+// telegramResponse es la respuesta de cualquier método de la Bot API
+// (https://core.telegram.org/bots/api#making-requests).
 type telegramResponse struct {
 	OK          bool            `json:"ok"`
 	Result      json.RawMessage `json:"result"`
 	ErrorCode   int             `json:"error_code"`
 	Description string          `json:"description"`
+	Parameters  struct {
+		RetryAfter int `json:"retry_after"`
+	} `json:"parameters"`
 }
 
 func (t *Telegram) call(ctx context.Context, method string, params any, result any) error {
@@ -82,8 +88,21 @@ func (t *Telegram) call(ctx context.Context, method string, params any, result a
 		return fmt.Errorf("Telegram respondió HTTP %d sin JSON", response.StatusCode)
 	}
 	if !decoded.OK {
-		if decoded.ErrorCode == http.StatusForbidden {
+		switch {
+		case decoded.ErrorCode == http.StatusForbidden,
+			decoded.ErrorCode == http.StatusBadRequest && strings.Contains(decoded.Description, "chat not found"):
+			// Bloqueó el bot, borró el chat o la cuenta: no hay a quién mandarle.
 			return ErrChatBlocked
+		case decoded.ErrorCode == http.StatusTooManyRequests:
+			after := time.Duration(decoded.Parameters.RetryAfter) * time.Second
+			if after <= 0 {
+				after = time.Minute
+			}
+			return &RetryAfterError{Service: "Telegram", After: after}
+		case decoded.ErrorCode == http.StatusUnauthorized:
+			return errors.New("Telegram rechazó el token del bot (revisá TELEGRAM_BOT_TOKEN)")
+		case decoded.ErrorCode == http.StatusConflict:
+			return errors.New("Telegram: hay otra instancia leyendo el bot o un webhook activo (HTTP 409)")
 		}
 		return fmt.Errorf("Telegram respondió %d: %s", decoded.ErrorCode, decoded.Description)
 	}
@@ -116,11 +135,21 @@ func (t *Telegram) Updates(ctx context.Context, offset int64, wait time.Duration
 	return updates, err
 }
 
-// SendMessage manda un texto a un chat.
-func (t *Telegram) SendMessage(ctx context.Context, chatID int64, text string) error {
-	return t.call(ctx, "sendMessage", map[string]any{
-		"chat_id": chatID, "text": text, "disable_web_page_preview": true,
-	}, nil)
+// ParseModeHTML es el formato de los avisos (https://core.telegram.org/bots/api#html-style).
+const ParseModeHTML = "HTML"
+
+// SendMessage manda un texto a un chat. parseMode vacío manda texto plano
+// (las respuestas del bot); ParseModeHTML, un aviso armado con TelegramHTML.
+func (t *Telegram) SendMessage(ctx context.Context, chatID int64, text, parseMode string) error {
+	params := map[string]any{
+		"chat_id": chatID, "text": text,
+		// link_preview_options reemplaza a disable_web_page_preview (Bot API 7.0).
+		"link_preview_options": map[string]bool{"is_disabled": true},
+	}
+	if parseMode != "" {
+		params["parse_mode"] = parseMode
+	}
+	return t.call(ctx, "sendMessage", params, nil)
 }
 
 // DeleteWebhook apaga un webhook previo: con webhook activo getUpdates no funciona.

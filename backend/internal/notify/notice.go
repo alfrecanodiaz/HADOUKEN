@@ -2,7 +2,10 @@ package notify
 
 import (
 	"errors"
+	"html"
+	"regexp"
 	"strings"
+	"unicode/utf16"
 	"unicode/utf8"
 )
 
@@ -107,16 +110,44 @@ func clip(text string, max int) string {
 	return strings.TrimSpace(string(runes[:max-1])) + "…"
 }
 
-// TelegramText es la plantilla de Telegram: título, cuerpo y enlace absoluto
-// a la app (si hay PUBLIC_BASE_URL).
-func TelegramText(n Notice, publicURL string) (string, error) {
+// TelegramHTML es la plantilla de Telegram, con parse_mode HTML: título en
+// negrita, detalle, fuente con el aviso legal y el enlace a la app si hay
+// PUBLIC_BASE_URL. Todo texto va escapado (solo <, > y &, como pide la Bot API).
+func TelegramHTML(n Notice, publicURL string) (string, error) {
 	n, err := n.Normalize()
 	if err != nil {
 		return "", err
 	}
-	text := n.Title + "\n" + n.Body()
+	lines := []string{"<b>" + escapeTelegram(n.Title) + "</b>"}
+	if n.Detail != "" {
+		lines = append(lines, escapeTelegram(n.Detail))
+	}
+	footer := Disclaimer
+	if n.Source != "" {
+		footer = "Fuente: " + n.Source + ". " + Disclaimer
+	}
+	lines = append(lines, "<i>"+escapeTelegram(footer)+"</i>")
 	if base := strings.TrimRight(publicURL, "/"); base != "" && n.Path != "" {
-		text += "\n" + base + n.Path
+		lines = append(lines, `<a href="`+html.EscapeString(base+n.Path)+`">Ver en Hadouken</a>`)
+	}
+	text := strings.Join(lines, "\n")
+	if TelegramLength(text) > MaxTelegramText {
+		return "", errors.New("el aviso es demasiado largo para Telegram")
 	}
 	return text, nil
 }
+
+// escapeTelegram escapa solo lo que pide la Bot API; html.EscapeString
+// también cambia comillas y apóstrofos, que en el texto no hace falta.
+func escapeTelegram(text string) string {
+	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(text)
+}
+
+// TelegramLength cuenta como Telegram: unidades UTF-16 del texto ya sin
+// etiquetas ni entidades HTML.
+func TelegramLength(htmlText string) int {
+	plain := html.UnescapeString(tagRe.ReplaceAllString(htmlText, ""))
+	return len(utf16.Encode([]rune(plain)))
+}
+
+var tagRe = regexp.MustCompile(`<[^>]*>`)

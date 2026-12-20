@@ -210,13 +210,13 @@ func (c *telegramChannel) Send(ctx context.Context, userKey string, notice notif
 	if err != nil {
 		return err
 	}
-	text, err := notify.TelegramText(notice, c.publicURL)
+	text, err := notify.TelegramHTML(notice, c.publicURL)
 	if err != nil {
 		return err
 	}
 	sendCtx, cancel := context.WithTimeout(ctx, SendTimeout)
 	defer cancel()
-	err = c.bot.SendMessage(sendCtx, link.ChatID, text)
+	err = c.bot.SendMessage(sendCtx, link.ChatID, text, notify.ParseModeHTML)
 	if errors.Is(err, notify.ErrChatBlocked) {
 		_, _ = c.store.DeleteTelegramChat(ctx, link.ChatID)
 	}

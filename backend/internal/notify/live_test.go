@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -80,4 +81,38 @@ func TestLiveWebPush(t *testing.T) {
 		t.Fatalf("Send() error = %v", err)
 	}
 	t.Log("aviso aceptado por el servicio de push: revisá que la notificación aparezca en el navegador")
+}
+
+// TestLiveTelegram manda un aviso de verdad con el bot. E2E_TELEGRAM_CHAT_ID es
+// el id del chat privado de quien prueba: escribile cualquier cosa al bot y
+// buscá message.chat.id en https://api.telegram.org/bot<TOKEN>/getUpdates
+// (con el servidor de Hadouken apagado: Telegram admite un solo lector).
+func TestLiveTelegram(t *testing.T) {
+	env := requireEnv(t, "TELEGRAM_BOT_TOKEN", "E2E_TELEGRAM_CHAT_ID")
+	chatID, err := strconv.ParseInt(env["E2E_TELEGRAM_CHAT_ID"], 10, 64)
+	if err != nil {
+		t.Fatal("E2E_TELEGRAM_CHAT_ID no es un número")
+	}
+	base := strings.TrimSpace(os.Getenv("TELEGRAM_API_BASE"))
+	if base == "" {
+		base = "https://api.telegram.org"
+	}
+	bot := notify.NewTelegram(base, env["TELEGRAM_BOT_TOKEN"])
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	name, err := bot.BotUsername(ctx)
+	if err != nil {
+		t.Fatalf("getMe: %v", err)
+	}
+	text, err := notify.TelegramHTML(notify.Notice{
+		Title: "Prueba real de Hadouken", Detail: "Si ves este mensaje, el bot @" + name + " funciona",
+		Source: "prueba E2E", Path: "/alertas",
+	}, os.Getenv("PUBLIC_BASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := notify.Retry(ctx, func() error { return bot.SendMessage(ctx, chatID, text, notify.ParseModeHTML) }); err != nil {
+		t.Fatalf("sendMessage: %v", err)
+	}
+	t.Logf("mensaje enviado por @%s: revisá el chat", name)
 }

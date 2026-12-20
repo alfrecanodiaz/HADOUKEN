@@ -430,7 +430,7 @@ func (e *Engine) handleUpdate(ctx context.Context, update notify.TelegramUpdate)
 	default:
 		reply = "Este bot solo manda las alertas que creás en Hadouken. Para dejar de recibirlas escribí /stop."
 	}
-	if err := e.telegram.SendMessage(ctx, chat.ID, reply); err != nil && ctx.Err() == nil {
+	if err := e.telegram.SendMessage(ctx, chat.ID, reply, ""); err != nil && ctx.Err() == nil {
 		slog.Warn("Telegram: no se pudo responder", "error", err)
 	}
 }
