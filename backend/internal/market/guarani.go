@@ -29,6 +29,9 @@ const maxBody = 2 << 20
 
 var asuncion = mustLocation("America/Asuncion")
 
+// Asuncion es la zona horaria de Paraguay, en la que el BCP fecha sus tasas.
+func Asuncion() *time.Location { return asuncion }
+
 func mustLocation(name string) *time.Location {
 	loc, err := time.LoadLocation(name)
 	if err != nil {

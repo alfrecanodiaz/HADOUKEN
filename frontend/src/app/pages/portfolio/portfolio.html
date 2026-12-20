@@ -1,0 +1,272 @@
+<!-- Cartera · tablero «Cartera» del canvas de propuestas, DESIGN.md § 4 -->
+@if (store.error()) {
+  <p class="notice notice-error" role="alert">{{ store.error() }}</p>
+}
+
+<header class="pf-head">
+  <div class="pf-summary">
+    <p class="eyebrow">Tus compras y ventas, valuadas al precio de hoy</p>
+    <h1>Mi cartera</h1>
+    @if (data && hasTransactions) {
+      <p class="pf-total num">{{ totalValue }}</p>
+      <p class="pf-day num">
+        <app-trend [value]="data.totals.day_change_pct" />
+        <span>{{ dayChange }}</span>
+        <span class="muted">hoy</span>
+      </p>
+      <p class="pf-result num">
+        <span class="muted">Resultado de lo que tenés:</span>
+        <b [class.text-up]="pnl.pct > 0.004" [class.text-down]="pnl.pct < -0.004">{{ pnl.text }}</b>
+        <span class="chip chip-sm" [class]="trendClass(pnl.pct)">{{ formatPercent(pnl.pct) }}</span>
+        @if (data.totals.realized_usd !== 0) {
+          <span class="muted">· Realizado en ventas: {{ realized }}</span>
+        }
+      </p>
+    }
+  </div>
+  <div class="pf-actions">
+    <div class="tabs pf-currency" role="tablist" aria-label="Moneda de los montos">
+      <button type="button" role="tab" class="tab" [class.is-active]="!pyg" [attr.aria-selected]="!pyg" (click)="setCurrency('USD')">USD</button>
+      <button type="button" role="tab" class="tab" [class.is-active]="pyg" [attr.aria-selected]="pyg" [disabled]="!data?.has_pyg" (click)="setCurrency('PYG')">₲ PYG</button>
+    </div>
+    <button type="button" class="btn btn-ghost pf-add" (click)="focusForm()">Agregar operación</button>
+  </div>
+</header>
+
+@if (loadError) {
+  <p class="notice notice-error" role="alert">{{ loadError }}</p>
+} @else if (loading) {
+  <p class="muted pf-loading" aria-busy="true">Actualizando…</p>
+} @else {
+  <div class="pf-layout">
+    <div class="pf-main">
+      @if (!hasTransactions) {
+        <section class="card pf-empty">
+          <h2 class="h3">Todavía no cargaste operaciones</h2>
+          <p class="muted">Agregá tu primera compra con la cantidad, el precio que pagaste y la fecha. Vas a ver cuánto vale hoy, tu costo promedio y cuánto ganás o perdés, en dólares y en guaraníes.</p>
+        </section>
+      } @else {
+        <article class="card chart-card" aria-labelledby="pf-chart-title">
+          <div class="chart-head">
+            <h2 id="pf-chart-title" class="h3">Valor de la cartera</h2>
+            <div class="tabs" role="tablist" aria-label="Período del gráfico">
+              @for (item of ranges; track item.days) {
+                <button type="button" role="tab" class="tab" [class.is-active]="range === item.days" [attr.aria-selected]="range === item.days" (click)="setRange(item.days)">{{ item.label }}</button>
+              }
+            </div>
+          </div>
+          @if (chartPaths[0]) {
+            <svg class="chart pf-chart" [class.is-switching]="historyLoading" viewBox="0 0 1000 240" preserveAspectRatio="none" role="img" [attr.aria-label]="chartLabel">
+              <line x1="0" x2="1000" y1="60" y2="60"></line>
+              <line x1="0" x2="1000" y1="120" y2="120"></line>
+              <line x1="0" x2="1000" y1="180" y2="180"></line>
+              <path class="cost" [attr.d]="chartPaths[1]" vector-effect="non-scaling-stroke"></path>
+              <path [attr.d]="chartPaths[0]" [class.up]="chartUp" [class.down]="!chartUp" vector-effect="non-scaling-stroke"></path>
+            </svg>
+            <p class="caption pf-legend">
+              <span class="legend-item"><span class="legend-line" [class.up]="chartUp" [class.down]="!chartUp" aria-hidden="true"></span>Valor</span>
+              <span class="legend-item"><span class="legend-line cost" aria-hidden="true"></span>Lo que pagaste por lo que tenés</span>
+            </p>
+            @if (chartStats; as stats) {
+              <p class="caption num chart-range">
+                {{ stats.from }} – {{ stats.to }} · mín. {{ formatAmount(stats.min) }} · máx. {{ formatAmount(stats.max) }} ·
+                <span class="chip chip-sm" [class]="trendClass(stats.change)">{{ formatPercent(stats.change) }}</span>
+              </p>
+            }
+          } @else {
+            <p class="empty muted">{{ historyLoading ? 'Actualizando…' : 'El gráfico aparece cuando hay al menos dos momentos para comparar.' }}</p>
+          }
+          <p class="caption">{{ historySource || 'Historial de Hadouken' }}</p>
+        </article>
+
+        <section class="pf-section" aria-labelledby="pf-holdings-title">
+          <h2 id="pf-holdings-title" class="h3">Tenencias</h2>
+          @if (data!.holdings.length) {
+            <div class="table-wrap">
+              <table class="market-table pf-table">
+                <thead>
+                  <tr>
+                    <th scope="col" class="col-name">Activo</th>
+                    <th scope="col" class="col-price">Precio</th>
+                    <th scope="col">Tenencia</th>
+                    <th scope="col" class="col-avg">Costo prom.</th>
+                    <th scope="col">Resultado</th>
+                    <th scope="col" class="col-action"><span class="visually-hidden">Acciones</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (h of data!.holdings; track h.asset_id) {
+                    <tr>
+                      <td class="col-name">
+                        <a class="name-btn" [routerLink]="['/moneda', h.asset_id]" [attr.title]="h.name">
+                          <app-coin [image]="h.image" [symbol]="h.symbol" />
+                          <span class="pf-name"><b>{{ h.name }}</b><span class="caption num">{{ formatShare(h.share) }} de la cartera</span></span>
+                        </a>
+                      </td>
+                      <td class="col-price num">
+                        <span class="price">{{ formatPrice(h.price) }}</span>
+                        @if (h.has_price) {
+                          <span class="pf-sub"><app-trend [value]="h.change_24h" /></span>
+                        } @else {
+                          <span class="pf-sub caption">Precio de tu última operación</span>
+                        }
+                      </td>
+                      <td class="num">
+                        <b>{{ holdingValue(h) }}</b>
+                        <span class="pf-sub caption">{{ formatQuantity(h.quantity) }} {{ h.symbol }}</span>
+                      </td>
+                      <td class="col-avg num muted">{{ holdingAvg(h) }}</td>
+                      <td class="num">
+                        <b [class.text-up]="holdingPnl(h).pct > 0.004" [class.text-down]="holdingPnl(h).pct < -0.004">{{ holdingPnl(h).text }}</b>
+                        <span class="pf-sub"><span class="chip chip-sm" [class]="trendClass(holdingPnl(h).pct)">{{ formatPercent(holdingPnl(h).pct) }}</span></span>
+                      </td>
+                      <td class="col-action">
+                        <button type="button" class="icon-btn" [attr.aria-label]="'Registrar una venta de ' + h.name" title="Registrar venta" (click)="sellFrom(h)">
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path></svg>
+                        </button>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else {
+            <p class="card muted">Vendiste todo lo que tenías. El resultado de esas ventas queda en el resumen.</p>
+          }
+          <p class="caption">{{ fxNote }} Precios: {{ data!.market_source }}.</p>
+        </section>
+
+        <section class="pf-section" aria-labelledby="pf-tx-title">
+          <h2 id="pf-tx-title" class="h3">Operaciones</h2>
+          @if (deleteError) {
+            <p class="notice notice-error" role="alert">{{ deleteError }}</p>
+          }
+          <ul class="card pf-tx-list">
+            @for (tx of data!.transactions; track tx.id) {
+              <li class="pf-tx">
+                <app-coin [image]="tx.image" [symbol]="tx.symbol || tx.name" />
+                <div class="pf-tx-main">
+                  <p><span class="tag" [class.tag-neutral]="tx.side === 'sell'">{{ tx.side === 'buy' ? 'Compra' : 'Venta' }}</span> <b>{{ tx.name }}</b></p>
+                  <p class="caption num">{{ formatDateTime(tx.executed_at) }} · {{ formatQuantity(tx.quantity) }} {{ tx.symbol }} a {{ formatPrice(tx.price) }}@if (tx.note) { · {{ tx.note }} }</p>
+                </div>
+                <span class="num pf-tx-total">{{ formatPrice(tx.total) }}</span>
+                @if (confirmDelete === tx.id) {
+                  <span class="pf-confirm">
+                    <button type="button" class="btn btn-dark pf-btn-sm" (click)="remove(tx)">Borrar</button>
+                    <button type="button" class="btn btn-ghost pf-btn-sm" (click)="cancelDelete()">Cancelar</button>
+                  </span>
+                } @else {
+                  <button type="button" class="icon-btn" [attr.aria-label]="'Borrar la ' + (tx.side === 'buy' ? 'compra' : 'venta') + ' de ' + tx.name + ' del ' + formatDateTime(tx.executed_at)" (click)="askDelete(tx)">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"></path><path d="M10 11v6M14 11v6"></path><path d="M6 7l1 13h10l1-13"></path><path d="M9 7V4h6v3"></path></svg>
+                  </button>
+                }
+              </li>
+            }
+          </ul>
+        </section>
+      }
+    </div>
+
+    <aside class="pf-side">
+      @if (data && data.holdings.length) {
+        <article class="card" aria-labelledby="pf-dist-title">
+          <h2 id="pf-dist-title" class="h3">Distribución</h2>
+          <ul class="pf-dist num">
+            @for (h of data.holdings; track h.asset_id) {
+              <li>
+                <span class="pf-dist-label"><span>{{ h.name }}</span><b>{{ formatShare(h.share) }}</b></span>
+                <span class="pf-dist-bar" aria-hidden="true"><span [style.width.%]="h.share"></span></span>
+              </li>
+            }
+          </ul>
+        </article>
+      }
+
+      <article class="card" id="nueva-operacion" aria-labelledby="pf-form-title">
+        <h2 id="pf-form-title" class="h3">Agregar operación</h2>
+        <form class="pf-form" (ngSubmit)="save()" novalidate>
+          <div class="tabs pf-side-tabs" role="tablist" aria-label="Tipo de operación">
+            <button type="button" role="tab" class="tab" [class.is-active]="side === 'buy'" [attr.aria-selected]="side === 'buy'" (click)="setSide('buy')">Compra</button>
+            <button type="button" role="tab" class="tab" [class.is-active]="side === 'sell'" [attr.aria-selected]="side === 'sell'" (click)="setSide('sell')">Venta</button>
+          </div>
+
+          <div class="field pf-asset">
+            <label for="pf-asset">Activo</label>
+            <span class="field-control">
+              @if (selected) { <app-coin [image]="selected.image" [symbol]="selected.symbol" /> }
+              <input #assetInput id="pf-asset" name="asset" type="search" autocomplete="off" placeholder="Buscá por nombre o símbolo" [value]="assetQuery" (input)="onAssetInput(assetInput.value)" role="combobox" aria-autocomplete="list" [attr.aria-expanded]="suggestions.length > 0" aria-controls="pf-suggestions" />
+            </span>
+            @if (suggestions.length) {
+              <ul id="pf-suggestions" class="pf-suggestions" role="listbox" aria-label="Activos encontrados">
+                @for (asset of suggestions; track asset.id) {
+                  <li role="option" [attr.aria-selected]="false">
+                    <button type="button" (click)="pick(asset)">
+                      <app-coin [image]="asset.image" [symbol]="asset.symbol" />
+                      <b>{{ asset.name }}</b>
+                      <span class="caption">{{ asset.symbol }}</span>
+                      <span class="num pf-sugg-price">{{ formatPrice(asset.price) }}</span>
+                    </button>
+                  </li>
+                }
+              </ul>
+            } @else if (searching) {
+              <span class="caption">Buscando…</span>
+            } @else if (assetQuery.trim().length >= 2 && !selected) {
+              <span class="caption">No encontramos ese activo entre los que seguimos.</span>
+            }
+            @if (side === 'sell' && selected) {
+              <span class="caption num">Tenés {{ selectedHolding ? formatQuantity(selectedHolding.quantity) : '0' }} {{ selected.symbol }}.</span>
+            }
+          </div>
+
+          <div class="pf-pair">
+            <label class="field">
+              Cantidad
+              <span class="field-control">
+                <input class="num" name="quantity" inputmode="decimal" autocomplete="off" [(ngModel)]="quantity" placeholder="0,5" />
+              </span>
+            </label>
+            <label class="field">
+              Precio por unidad
+              <span class="field-control">
+                <span class="unit" aria-hidden="true">$</span>
+                <input class="num" name="price" inputmode="decimal" autocomplete="off" [(ngModel)]="price" placeholder="0,00" />
+              </span>
+            </label>
+          </div>
+          @if (selected) {
+            <button type="button" class="pf-link caption" (click)="useCurrentPrice()">Usar el precio actual ({{ formatPrice(selected.price) }})</button>
+          }
+
+          <label class="field">
+            Fecha y hora
+            <span class="field-control">
+              <input class="num" name="executedAt" type="datetime-local" [max]="maxDate" [(ngModel)]="executedAt" />
+            </span>
+          </label>
+
+          <label class="field">
+            Nota (opcional)
+            <span class="field-control">
+              <input name="note" maxlength="140" autocomplete="off" [(ngModel)]="note" placeholder="Por ejemplo: exchange o billetera" />
+            </span>
+          </label>
+
+          @if (formTotal) {
+            <p class="caption num">Total: {{ formTotal }}</p>
+          }
+          @if (formError) {
+            <p class="notice notice-error" role="alert">{{ formError }}</p>
+          }
+          @if (formNotice) {
+            <p class="notice pf-ok" role="status">{{ formNotice }}</p>
+          }
+          <button type="submit" class="btn btn-primary" [disabled]="saving">
+            {{ saving ? 'Guardando…' : side === 'buy' ? 'Guardar compra' : 'Guardar venta' }}
+          </button>
+          <p class="caption">Precio en dólares por unidad. Se guarda solo en tu cuenta.</p>
+        </form>
+      </article>
+    </aside>
+  </div>
+}

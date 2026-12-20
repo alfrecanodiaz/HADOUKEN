@@ -47,6 +47,10 @@ func New(store *storage.Store, auth *security.Auth, syncer *market.Syncer, allow
 	mux.Handle("GET /api/v1/fx", api.requireAuth(http.HandlerFunc(api.fx)))
 	mux.Handle("GET /api/v1/fx/{currency}/history", api.requireAuth(http.HandlerFunc(api.fxHistory)))
 	mux.Handle("GET /api/v1/exchanges", api.requireAuth(http.HandlerFunc(api.exchanges)))
+	mux.Handle("GET /api/v1/portfolio", api.requireAuth(http.HandlerFunc(api.portfolio)))
+	mux.Handle("GET /api/v1/portfolio/history", api.requireAuth(http.HandlerFunc(api.portfolioHistory)))
+	mux.Handle("POST /api/v1/portfolio/transactions", api.requireAuth(http.HandlerFunc(api.addPortfolioTx)))
+	mux.Handle("DELETE /api/v1/portfolio/transactions/{id}", api.requireAuth(http.HandlerFunc(api.deletePortfolioTx)))
 	mux.Handle("GET /api/v1/events", api.requireAuth(http.HandlerFunc(api.events)))
 	// Cualquier otra ruta /api/ responde 404 en JSON: no cae en el index del SPA.
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {

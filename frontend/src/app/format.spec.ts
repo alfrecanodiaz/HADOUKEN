@@ -16,6 +16,13 @@ import {
   formatGuarani,
   formatDayMonth,
   changePercent,
+  parseDecimal,
+  formatQuantity,
+  formatMoney,
+  formatSignedMoney,
+  formatDateTime,
+  toLocalInput,
+  scaledPaths,
 } from './format';
 
 const plain = (text: string) => text.replaceAll(NBSP, ' ');
@@ -110,5 +117,45 @@ describe('format', () => {
   it('formatea el día de un punto en rangos largos', () => {
     expect(formatChartDay(new Date(2025, 11, 12, 9, 5))).toBe('12\u00a0dic\u00a02025');
     expect(formatChartDay('no es fecha')).toBe('');
+  });
+
+  it('lee números escritos en es-PY o con punto decimal', () => {
+    expect(parseDecimal('0,5')).toBe(0.5);
+    expect(parseDecimal('1.445,17')).toBe(1445.17);
+    expect(parseDecimal('0.05')).toBe(0.05);
+    expect(parseDecimal('1.500')).toBe(1500);
+    expect(parseDecimal('12.000.000')).toBe(12000000);
+    expect(parseDecimal('1.5')).toBe(1.5);
+    expect(parseDecimal('$90.000')).toBe(90000);
+    expect(parseDecimal(' 3 ')).toBe(3);
+    expect(parseDecimal('')).toBeNaN();
+    expect(parseDecimal('abc')).toBeNaN();
+    expect(parseDecimal('1,2,3')).toBeNaN();
+    expect(parseDecimal('-1')).toBeNaN();
+  });
+
+  it('formatea cantidades, montos y resultados', () => {
+    expect(formatQuantity(0.05)).toBe('0,05');
+    expect(formatQuantity(1200)).toBe('1.200');
+    expect(formatQuantity(0.00012345)).toBe('0,00012345');
+    expect(formatMoney(1234.5, 'USD')).toBe('$1.234,50');
+    expect(formatMoney(8123456.4, 'PYG')).toBe(`₲${NBSP}8.123.456`);
+    expect(formatSignedMoney(44.1, 'USD')).toBe('+$44,10');
+    expect(formatSignedMoney(-758.2, 'USD')).toBe('−$758,20');
+    expect(formatSignedMoney(-758200, 'PYG')).toBe(`−₲${NBSP}758.200`);
+    expect(formatSignedMoney(0, 'USD')).toBe('$0,00');
+  });
+
+  it('formatea la fecha de una operación y el valor del campo de fecha', () => {
+    const date = new Date(2026, 11, 19, 22, 5);
+    expect(formatDateTime(date)).toBe(`19${NBSP}dic${NBSP}2026 22:05`);
+    expect(toLocalInput(date)).toBe('2026-12-19T22:05');
+  });
+
+  it('escala varias series con la misma regla', () => {
+    const [value, cost] = scaledPaths([[0, 10], [5, 5]], 100, 10, 0);
+    expect(value).toBe('M0.0 10.0 L100.0 0.0');
+    expect(cost).toBe('M0.0 5.0 L100.0 5.0');
+    expect(scaledPaths([[1]], 100, 10)).toEqual(['']);
   });
 });

@@ -139,6 +139,8 @@ sus estilos propios en su `.scss` (como `pages/asset/asset.scss`).
 - Línea de 2,5 px sin relleno de área, color `up` o `down` según la tendencia del período mostrado.
 - Grilla horizontal de 1 px en `--color-border`; sin ejes verticales ni sombras.
 - Debajo del gráfico: rango del período y **fuente**. Mini-gráficos (sparklines) de 32 px de alto.
+- Línea de referencia (solo la cartera, «lo que pagaste»): 1,5 px punteada (`6 5`) en `--color-ink-muted`,
+  con la misma escala que la línea principal y una leyenda debajo (`.legend-line`). Nunca más de dos líneas.
 
 ## 4. Patrones de pantalla
 
@@ -165,8 +167,22 @@ sus estilos propios en su `.scss` (como `pages/asset/asset.scss`).
   1 h, 24 h y 7 d. No se muestran datos que no guardamos (oferta circulante, máximo histórico) ni
   acciones de fases futuras (cartera, alertas). Si la moneda no existe: «No encontramos esa moneda» con
   el botón «Ver el mercado».
+- **Cartera** (`/cartera`, tablero «Cartera» del canvas): `eyebrow` → «Mi cartera» (`h1` en
+  `--text-headline`) → valor total en `--text-display` → cambio del día (`.trend` y monto con signo) →
+  resultado de lo que se tiene (monto en `text-up`/`text-down` más `.chip-sm`) y lo realizado en ventas. A la
+  derecha, pestañas USD / ₲ PYG (la elección se recuerda en el navegador; ₲ queda deshabilitado sin tasa del
+  BCP) y «Agregar operación» (`.btn-ghost`, baja al formulario). Columna principal: tarjeta del gráfico
+  (valor contra lo pagado, 7 d, 30 d, 90 d, 1 año y Todo) → «Tenencias» en `.market-table` (activo con su
+  participación, precio con `.trend`, tenencia con cantidad, costo promedio, resultado y botón «Registrar
+  una venta») → «Operaciones» (`.tag` «Compra» o `.tag-neutral` «Venta», fecha, cantidad y precio, total y
+  borrar con confirmación en línea, sin diálogos). Al costado (360 px): «Distribución» con una barra por
+  activo en `--color-accent` sobre `surface-muted` (sin colores por marca) y el formulario (Compra/Venta en
+  pestañas, buscador de activo con sugerencias, cantidad, precio por unidad en USD con «Usar el precio
+  actual», fecha y hora, nota, total en USD y ₲, un único `.btn-primary`). En celular la tabla deja activo,
+  tenencia y resultado. Los números que escribe la persona aceptan `0,5`, `1.445,17` y `0.5`
+  (`parseDecimal`). Vacío: «Todavía no cargaste operaciones» con el formulario a mano.
 - **Rutas y navegación entre páginas:** los enlaces de la cabecera y la navegación inferior apuntan a
-  `/#seccion`; desde otra página vuelven al inicio y bajan a la sección. Escribir en el buscador desde
+  `/#seccion` (salvo «Cartera», que es la ruta `/cartera` y queda marcada mientras se está en ella); desde otra página vuelven al inicio y bajan a la sección. Escribir en el buscador desde
   la ficha lleva a la tabla. Al volver atrás desde una ficha, el inicio queda donde estaba. Cada página
   tiene su título en la pestaña del navegador («Bitcoin (BTC) · Hadouken»).
 - **Navegación y scroll** (como los sitios de mercado): los enlaces del menú llevan a su sección con

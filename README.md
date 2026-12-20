@@ -53,6 +53,14 @@ componentes base, formato de números y checklist para cada PR de UI. Es obligat
   contraseña (bcrypt, 10 a 72 caracteres) y marcar favoritos. La cuenta del `.env` (`APP_USER`) sigue
   funcionando y es la única que ve el registro de eventos. Todavía no hay verificación de correo ni
   recuperación de contraseña (requieren un proveedor de correo).
+- **Cartera** (`/cartera`): cada cuenta registra compras y ventas (`portfolio_tx`, precio por unidad en
+  dólares) y ve tenencias, costo promedio ponderado, resultado no realizado y realizado, en dólares o en
+  guaraníes. En ₲ cada compra se valúa con el dólar del BCP del día en que se hizo (antes del histórico
+  guardado, con la tasa más vieja, y se avisa), así el resultado incluye la variación del dólar. No se puede
+  vender más de lo que se tenía en esa fecha ni borrar una compra que deje una venta posterior sin respaldo.
+  El gráfico del valor (7 d, 30 d, 90 d, 1 año o todo) se arma con `price_history` y el dólar del BCP de
+  cada momento; si una moneda todavía no tiene historial, usa el precio de la última operación. Máximo
+  2000 operaciones por cuenta.
 - En Render (plan free) la base SQLite se borra en cada deploy: por eso `render.yaml` deja
   `ALLOW_SIGNUP=false` hasta pasar a Postgres gestionado (`DATABASE_URL`).
 - Los datos son informativos: no son asesoramiento financiero.
@@ -72,6 +80,10 @@ componentes base, formato de números y checklist para cada PR de UI. Es obligat
 | `GET /api/v1/fx?provider=BCP` | sesión | última tasa por moneda (₲ por unidad) y la del día anterior |
 | `GET /api/v1/fx/{moneda}/history?days=90` | sesión | serie diaria del BCP (7 a 3650 días) |
 | `GET /api/v1/exchanges?currency=USD` | sesión | pizarra de casas (USD, BRL, ARS, EUR, USDT): compra, venta, hora, fuente, `stale`, mejor compra y mejor venta, referencias BCP y DNIT |
+| `GET /api/v1/portfolio` | sesión | cartera: tenencias, totales en USD y ₲, operaciones (de la más nueva a la más vieja), dólar BCP de hoy |
+| `GET /api/v1/portfolio/history?days=30` | sesión | valor y costo de la cartera en el tiempo (`days` 7, 30, 90, 365 o 0 = todo), en USD y ₲ |
+| `POST /api/v1/portfolio/transactions` | sesión | agrega una compra o venta: `asset_id`, `side` (`buy`/`sell`), `quantity`, `price` (USD), `executed_at` (RFC 3339), `note`; 409 si vende más de lo que tenía |
+| `DELETE /api/v1/portfolio/transactions/{id}` | sesión | borra una operación propia; 409 si deja una venta sin respaldo |
 | `GET /api/v1/events` | solo admin | registro del sistema |
 
 Cualquier otra ruta bajo `/api/` responde 404 en JSON. El resto lo sirve el frontend: los archivos que
@@ -85,6 +97,7 @@ en todas las respuestas.
 | --- | --- |
 | `/` | Inicio «Mercado» (anclas `#mercado`, `#resumen`, `#cripto`, `#divisas`) |
 | `/moneda/{id}` | Ficha de una moneda: precio con su equivalente en guaraníes, gráfico de 24 h, 7 d, 30 d, 90 d y 1 año, cifras, rango de 24 h, conversor y variaciones |
+| `/cartera` | Cartera: valor total en USD o ₲, resultado, gráfico del valor contra lo pagado, tenencias, operaciones, distribución y formulario para agregar compras y ventas |
 
 La app es una cáscara (`app.ts`: login, cabecera, pie) con un `router-outlet`. El estado compartido
 (sesión, resumen, favoritos, BCP, buscador) vive en `market-store.ts` con signals; cada página carga sus

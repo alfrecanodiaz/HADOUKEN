@@ -177,3 +177,100 @@ export interface ExchangeBoard {
   sources: BoardSource[];
   stale: boolean;
 }
+
+/** Lado de una operación de la cartera. */
+export type TxSide = 'buy' | 'sell';
+
+/** Operación de la cartera (precio por unidad en USD). */
+export interface PortfolioTx {
+  id: number;
+  asset_id: string;
+  side: TxSide;
+  quantity: number;
+  price: number;
+  currency: string;
+  executed_at: string;
+  note: string;
+  symbol: string;
+  name: string;
+  image: string;
+  total: number;
+}
+
+/** Tenencia abierta valuada al precio actual (método de costo promedio). */
+export interface Holding {
+  asset_id: string;
+  symbol: string;
+  name: string;
+  image: string;
+  price: number;
+  change_24h: number;
+  has_price: boolean;
+  quantity: number;
+  value_usd: number;
+  value_pyg: number;
+  avg_cost_usd: number;
+  cost_usd: number;
+  cost_pyg: number;
+  pnl_usd: number;
+  pnl_pct: number;
+  pnl_pyg: number;
+  pnl_pyg_pct: number;
+  realized_usd: number;
+  day_change_usd: number;
+  share: number;
+}
+
+export interface PortfolioTotals {
+  value_usd: number;
+  value_pyg: number;
+  cost_usd: number;
+  cost_pyg: number;
+  pnl_usd: number;
+  pnl_pct: number;
+  pnl_pyg: number;
+  pnl_pyg_pct: number;
+  realized_usd: number;
+  realized_pyg: number;
+  day_change_usd: number;
+  day_change_pct: number;
+}
+
+/** GET /api/v1/portfolio */
+export interface Portfolio {
+  holdings: Holding[];
+  totals: PortfolioTotals;
+  /** false mientras no haya tasas del BCP: no se muestran montos en guaraníes. */
+  has_pyg: boolean;
+  /** Alguna compra es anterior al histórico del BCP guardado: su costo en ₲ es aproximado. */
+  pyg_approx: boolean;
+  usd_pyg: number;
+  rate_date: string;
+  transactions: PortfolioTx[];
+  market_source: string;
+  fx_source: string;
+}
+
+export interface PortfolioPoint {
+  at: string;
+  value_usd: number;
+  cost_usd: number;
+  value_pyg?: number;
+  cost_pyg?: number;
+}
+
+/** GET /api/v1/portfolio/history */
+export interface PortfolioHistory {
+  items: PortfolioPoint[];
+  days: number;
+  source?: string;
+}
+
+export interface NewPortfolioTx {
+  asset_id: string;
+  side: TxSide;
+  quantity: number;
+  price: number;
+  executed_at: string;
+  note: string;
+}

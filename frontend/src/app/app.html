@@ -62,6 +62,7 @@
           @for (link of navLinks; track link.id) {
             <a [href]="'/#' + link.id" [class.is-current]="layout.currentSection() === link.id" [attr.aria-current]="layout.currentSection() === link.id ? 'location' : null" (click)="nav(link.id, $event)">{{ link.label }}</a>
           }
+          <a routerLink="/cartera" [class.is-current]="layout.currentSection() === 'cartera'" [attr.aria-current]="layout.currentSection() === 'cartera' ? 'page' : null">Cartera</a>
         </div>
         <label class="search">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
@@ -104,6 +105,10 @@
       <a href="/#divisas" [class.is-current]="layout.currentSection() === 'divisas'" (click)="nav('divisas', $event)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16"></path><path d="m3 8 4-4 4 4"></path><path d="M17 20V4"></path><path d="m21 16-4 4-4-4"></path></svg>
         Guaraní
+      </a>
+      <a routerLink="/cartera" [class.is-current]="layout.currentSection() === 'cartera'" [attr.aria-current]="layout.currentSection() === 'cartera' ? 'page' : null">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"></path><path d="M4 7V6a2 2 0 0 1 2-2h10v3"></path><path d="M16 13.5h.01"></path></svg>
+        Cartera
       </a>
       <button type="button" (click)="logout()">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><path d="m16 17 5-5-5-5"></path><path d="M21 12H9"></path></svg>

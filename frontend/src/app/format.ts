@@ -245,3 +245,92 @@ export function formatChartDay(value?: string | Date): string {
   }
   return `${date.getDate()}${NBSP}${SHORT_MONTHS[date.getMonth()]}${NBSP}${date.getFullYear()}`;
 }
+
+/**
+ * Lee un número escrito por la persona: acepta formato es-PY (`1.445,17`, `0,5`) y
+ * también el punto como decimal (`0.5`). Un punto seguido de grupos de tres cifras
+ * sin coma (`1.500`, `12.000.000`) se toma como separador de miles. NaN si no es un número.
+ */
+export function parseDecimal(text: string): number {
+  const clean = (text ?? '').trim().replace(/\s|\u00a0/g, '').replace(/^\$|^₲/, '');
+  if (!clean) {
+    return NaN;
+  }
+  let normalized: string;
+  if (clean.includes(',')) {
+    normalized = clean.replace(/\./g, '').replace(',', '.');
+  } else if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(clean)) {
+    normalized = clean.replace(/\./g, '');
+  } else {
+    normalized = clean;
+  }
+  if (!/^\d*\.?\d+$|^\d+\.$/.test(normalized)) {
+    return NaN;
+  }
+  return Number(normalized);
+}
+
+/** Cantidad de un activo, sin ceros de relleno y hasta 8 decimales: `0,05`, `1.200`. */
+export function formatQuantity(value: number): string {
+  if (!Number.isFinite(value)) {
+    return '—';
+  }
+  return `${value < 0 ? MINUS : ''}${decimal(value, 0, Math.abs(value) >= 1000 ? 2 : 8)}`;
+}
+
+/** Monto en dólares (`$1.234,56`) o guaraníes (`₲ 8.123.456`). */
+export function formatMoney(value: number, currency: 'USD' | 'PYG'): string {
+  if (currency === 'PYG') {
+    return formatGuarani(Math.round(value));
+  }
+  return Number.isFinite(value) ? `${value < 0 ? MINUS : ''}$${decimal(value, 2, 2)}` : '—';
+}
+
+/** Resultado con signo: `+$44,10`, `−₲ 758.200`. */
+export function formatSignedMoney(value: number, currency: 'USD' | 'PYG'): string {
+  if (!Number.isFinite(value)) {
+    return '—';
+  }
+  const text = formatMoney(Math.abs(value), currency);
+  const rounded = currency === 'PYG' ? Math.round(value) : Math.round(value * 100) / 100;
+  return rounded > 0 ? `+${text}` : rounded < 0 ? `${MINUS}${text}` : text;
+}
+
+/** Fecha y hora de una operación: `19 dic 2026 10:05`. */
+export function formatDateTime(value?: string | Date): string {
+  const day = formatChartDay(value);
+  return day ? `${day} ${formatTime(value)}` : '';
+}
+
+/** Valor para un `<input type="datetime-local">` en la hora local: `2026-12-19T22:05`. */
+export function toLocalInput(value: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}T${pad(value.getHours())}:${pad(value.getMinutes())}`;
+}
+
+/**
+ * Trazos SVG de varias series con la misma escala (para comparar valor y costo en un
+ * mismo gráfico). Todas deben tener la misma cantidad de puntos.
+ */
+export function scaledPaths(series: number[][], width: number, height: number, padding = 2): string[] {
+  const all = series.flat().filter((value) => Number.isFinite(value));
+  if (all.length < 2) {
+    return series.map(() => '');
+  }
+  const min = Math.min(...all);
+  const max = Math.max(...all);
+  const range = max - min || Math.abs(max) * 1e-6 || 1;
+  const usable = height - padding * 2;
+  return series.map((values) => {
+    if (values.length < 2) {
+      return '';
+    }
+    return values
+      .map((value, index) => {
+        const x = (index / (values.length - 1)) * width;
+        const y = padding + usable - (((Number.isFinite(value) ? value : min) - min) / range) * usable;
+        return `${index === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`;
+      })
+      .join(' ');
+  });
+}

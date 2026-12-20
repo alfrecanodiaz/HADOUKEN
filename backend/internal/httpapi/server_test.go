@@ -114,3 +114,30 @@ func TestThinByTimeRepartePorTiempo(t *testing.T) {
 		t.Fatalf("el último día ocupa %d puntos de %d", lastDay, len(got))
 	}
 }
+
+func TestValidTx(t *testing.T) {
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	ok, msg := validTx(" bitcoin ", "buy", 0.5, 90000, "2026-12-19T10:00:00-03:00", " nota ", now)
+	if msg != "" || ok.AssetID != "bitcoin" || ok.Note != "nota" || !ok.ExecutedAt.Equal(time.Date(2026, 12, 19, 13, 0, 0, 0, time.UTC)) {
+		t.Fatalf("validTx() = %+v, %q", ok, msg)
+	}
+	cases := []struct {
+		asset, side string
+		qty, price  float64
+		at, note    string
+	}{
+		{"", "buy", 1, 1, "2026-12-19T10:00:00Z", ""},
+		{"bitcoin", "hold", 1, 1, "2026-12-19T10:00:00Z", ""},
+		{"bitcoin", "buy", 0, 1, "2026-12-19T10:00:00Z", ""},
+		{"bitcoin", "buy", 1, -1, "2026-12-19T10:00:00Z", ""},
+		{"bitcoin", "buy", 1, 1, "19/12/2026", ""},
+		{"bitcoin", "buy", 1, 1, "2026-12-21T10:00:00Z", ""},
+		{"bitcoin", "buy", 1, 1, "2008-01-01T00:00:00Z", ""},
+		{"bitcoin", "buy", 1, 1, "2026-12-19T10:00:00Z", strings.Repeat("ñ", 141)},
+	}
+	for i, c := range cases {
+		if _, msg := validTx(c.asset, c.side, c.qty, c.price, c.at, c.note, now); msg == "" {
+			t.Errorf("caso %d: validTx() aceptó datos inválidos", i)
+		}
+	}
+}

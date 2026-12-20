@@ -10,7 +10,7 @@ import {
   ViewEncapsulation,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { NavigationStart, Router, RouterOutlet } from '@angular/router';
+import { NavigationStart, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { Layout } from './layout';
 import { MarketService } from './market.service';
 import { MarketStore } from './market-store';
@@ -21,13 +21,13 @@ import { Session } from './models';
 /**
  * Cáscara de la app: login, cabecera fija (barra global + navegación), pie,
  * «Volver arriba» y navegación inferior. Cada página entra por el router:
- * `/` (inicio) y `/moneda/:id` (ficha de cada moneda).
+ * `/` (inicio), `/moneda/:id` (ficha de cada moneda) y `/cartera`.
  *
  * `app.scss` va sin encapsular: tiene la cabecera y el inicio, y la comparten
  * las páginas (moneda, icono, tabla, gráfico). La ficha suma sus estilos propios.
  */
 @Component({
-  imports: [FormsModule, RouterOutlet],
+  imports: [FormsModule, RouterLink, RouterOutlet],
   selector: 'app-root',
   styleUrl: './app.scss',
   templateUrl: './app.html',

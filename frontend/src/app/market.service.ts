@@ -11,7 +11,11 @@ import {
   FXHistory,
   FXList,
   History,
+  NewPortfolioTx,
   PaginatedAssets,
+  Portfolio,
+  PortfolioHistory,
+  PortfolioTx,
   Session,
 } from './models';
 
@@ -109,6 +113,27 @@ export class MarketService {
       params: new HttpParams().set('currency', currency),
       ...withCredentials,
     });
+  }
+
+  /** Cartera del usuario: tenencias, totales en USD y ₲ y operaciones. */
+  portfolio() {
+    return this.http.get<Portfolio>(`${this.base}/portfolio`, withCredentials);
+  }
+
+  /** Evolución del valor de la cartera; `days` 0 es desde la primera operación. */
+  portfolioHistory(days: number) {
+    return this.http.get<PortfolioHistory>(`${this.base}/portfolio/history`, {
+      params: new HttpParams().set('days', days),
+      ...withCredentials,
+    });
+  }
+
+  addPortfolioTx(tx: NewPortfolioTx) {
+    return this.http.post<PortfolioTx>(`${this.base}/portfolio/transactions`, tx, withCredentials);
+  }
+
+  deletePortfolioTx(id: number) {
+    return this.http.delete<void>(`${this.base}/portfolio/transactions/${id}`, withCredentials);
   }
 
   events() {

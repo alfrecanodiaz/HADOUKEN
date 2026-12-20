@@ -108,7 +108,7 @@ los 30 s si la primera se cae o pierde la conexión, y una sesión iniciada en u
 | `fx_rates` | proveedor (`BCP`, `ECB`), base, moneda, tasa, fecha | completa (diaria) |
 | `exchange_quotes` | casa, sucursal, moneda, compra, venta, hora del dato, fuente (`dolarpy`, `volpe`) | 1 año |
 | `indicators` | miedo y codicia, dominancia, por fecha | completa |
-| `portfolio_tx` | usuario, activo, compra/venta, cantidad, precio, fecha | — |
+| `portfolio_tx` | usuario, activo, compra/venta, cantidad, precio (USD por unidad), fecha, nota. En uso desde la fase 7 | — |
 | `events` | registro del sistema | 30 días |
 
 ## 4. Dependencias por funcionalidad
@@ -243,7 +243,7 @@ al cambiar de pestaña y al abrir la ficha de un activo. Todo se apaga con `pref
 | 4 | Login con Google y Facebook; páginas legales; correo de verificación y recuperación | 3, decisiones 3, 4 y 5 |
 | 5 · Hecho | Rutas del frontend y ficha `/moneda/{id}` con precio en ₲; historial escalonado con compactación y carga inicial de un año (CoinGecko gratis, Binance de respaldo); rangos 24 h, 7 d, 30 d, 90 d y 1 año | 3 |
 | 6 | Alertas (correo y Web Push; luego Telegram y WhatsApp) | 3, 4 |
-| 7 | Cartera, noticias, mapa de casas de cambio | 3, 5 |
+| 7 · En curso | **Cartera hecha** (`/cartera`: compras y ventas, costo promedio, resultado en USD y en ₲ con el dólar del BCP de cada fecha, gráfico del valor con el historial propio). Faltan noticias y mapa de casas de cambio | 3, 5 |
 
 ## Fuentes
 

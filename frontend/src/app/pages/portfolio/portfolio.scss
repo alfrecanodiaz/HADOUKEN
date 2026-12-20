@@ -1,0 +1,432 @@
+// Cartera · tablero «Cartera». Solo tokens (DESIGN.md § 2); tarjetas, pestañas, campos,
+// chips, tabla (.market-table) y gráfico (.chart) vienen de styles.scss y app.scss.
+
+:host {
+  display: block;
+  padding-block: var(--space-6) var(--space-14);
+}
+
+.notice {
+  margin-bottom: var(--space-4);
+}
+
+.h3 {
+  font-size: var(--text-h3);
+  letter-spacing: normal;
+}
+
+.pf-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.pf-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+
+  h1 {
+    font-size: var(--text-headline);
+    line-height: 1.1;
+    letter-spacing: var(--tracking-heading);
+  }
+}
+
+.pf-total {
+  margin-top: var(--space-2);
+  font-family: var(--font-display);
+  font-size: var(--text-display);
+  font-weight: 600;
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-display);
+  overflow-wrap: anywhere;
+}
+
+.pf-day,
+.pf-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.pf-day {
+  font-weight: 600;
+}
+
+.pf-result {
+  font-size: var(--text-small);
+}
+
+.pf-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.pf-currency {
+  padding: var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+
+  .tab:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+}
+
+.pf-loading {
+  margin-top: var(--space-6);
+}
+
+.pf-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: var(--space-6);
+  margin-top: var(--space-6);
+}
+
+.pf-main,
+.pf-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.pf-side {
+  gap: var(--space-4);
+}
+
+.pf-empty {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.chart-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.pf-chart {
+  height: 260px;
+  transition: opacity var(--dur-fast) var(--ease-out);
+
+  &.is-switching {
+    opacity: 0.45;
+  }
+
+  // Línea de costo: referencia, no dato principal (DESIGN.md § 3 «Gráficos»).
+  .cost {
+    stroke: var(--color-ink-muted);
+    stroke-width: 1.5;
+    stroke-dasharray: 6 5;
+  }
+}
+
+.pf-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.legend-line {
+  width: 20px;
+  height: 0;
+  border-top: 3px solid var(--color-up-vivid);
+
+  &.down {
+    border-top-color: var(--color-down-vivid);
+  }
+
+  &.cost {
+    border-top: 2px dashed var(--color-ink-muted);
+  }
+}
+
+.pf-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.pf-table {
+  .col-name {
+    text-align: left;
+  }
+
+  .col-action {
+    width: 60px;
+    text-align: right;
+  }
+
+  .icon-btn {
+    margin-left: auto;
+  }
+}
+
+.pf-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+
+  b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+.pf-sub {
+  display: block;
+  font-size: var(--text-caption);
+}
+
+.pf-tx-list {
+  margin: 0;
+  padding: var(--space-1) var(--space-5);
+  list-style: none;
+}
+
+.pf-tx {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--row-h);
+  padding-block: var(--space-2);
+  border-top: 1px solid var(--color-border);
+
+  &:first-child {
+    border-top: 0;
+  }
+}
+
+.pf-tx-main {
+  flex: 1;
+  min-width: 0;
+
+  p {
+    overflow-wrap: anywhere;
+  }
+}
+
+.pf-tx-total {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pf-confirm {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.pf-btn-sm {
+  min-height: var(--touch-min);
+  padding: 0 var(--space-4);
+}
+
+.pf-dist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-small);
+}
+
+.pf-dist-label {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.pf-dist-bar {
+  display: block;
+  height: 6px;
+  margin-top: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-muted);
+  overflow: hidden;
+
+  span {
+    display: block;
+    height: 100%;
+    border-radius: var(--radius-pill);
+    background: var(--color-accent);
+  }
+}
+
+.pf-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+
+  .btn-primary {
+    width: 100%;
+  }
+
+  .unit {
+    color: var(--color-ink-muted);
+    font-size: var(--text-small);
+    font-weight: 600;
+  }
+}
+
+.pf-side-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+
+  .tab {
+    justify-content: center;
+  }
+}
+
+.pf-asset .field-control .coin {
+  flex: none;
+}
+
+.pf-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.pf-suggestions {
+  margin: 0;
+  padding: var(--space-1);
+  list-style: none;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+
+  button {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    width: 100%;
+    min-height: var(--touch-min);
+    padding: 0 var(--space-3);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--color-ink);
+    font-size: var(--text-small);
+    text-align: left;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--color-surface-muted);
+    }
+
+    b {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+}
+
+.pf-sugg-price {
+  margin-left: auto;
+  color: var(--color-ink-muted);
+}
+
+.pf-link {
+  align-self: flex-start;
+  min-height: var(--touch-min);
+  margin-top: calc(var(--space-3) * -1);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-accent);
+  cursor: pointer;
+  text-align: left;
+}
+
+.pf-ok {
+  background: var(--color-up-soft);
+  color: var(--color-up);
+}
+
+@media (max-width: 1100px) {
+  .pf-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pf-side {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    align-items: start;
+  }
+}
+
+@media (max-width: 760px) {
+  .pf-chart {
+    height: 200px;
+  }
+
+  .pf-side {
+    display: flex;
+    align-items: stretch;
+  }
+
+  .pf-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  // En celular quedan activo, tenencia y resultado; la venta se carga desde el formulario.
+  .pf-table {
+    .col-price,
+    .col-avg,
+    .col-action {
+      display: none;
+    }
+
+    .pf-name .caption {
+      display: none;
+    }
+  }
+
+  .pf-tx {
+    flex-wrap: wrap;
+  }
+
+  .pf-tx-main {
+    flex-basis: calc(100% - 100px);
+  }
+
+  .pf-tx-total {
+    margin-left: calc(28px + var(--space-3));
+  }
+
+  .pf-tx .icon-btn,
+  .pf-confirm {
+    margin-left: auto;
+  }
+}
