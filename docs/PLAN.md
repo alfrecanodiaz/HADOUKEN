@@ -150,7 +150,7 @@ comercial conviene escribirles a los autores.
 | Proveedor | Qué da | Acceso y límites | Estado | Uso |
 | --- | --- | --- | --- | --- |
 | **CoinGecko** | Precios, capitalización, sparklines, histórico (`market_chart`, `ohlc`), datos globales | Sin clave: ~5 llamadas/min compartidas por IP, sin cupo mensual publicado. Demo gratis (con cuenta): 10.000 llamadas/mes, 100/min según la guía de errores, histórico solo del último año | Documentado (usamos la API pública sin clave) | Fuente principal. Los planes pagos quedaron descartados (19/12/2026). La clave Demo no alcanza para el mercado cada 60 s (≈ 43.000 llamadas/mes), pero sí para la carga del historial (`COINGECKO_DEMO_API_KEY`, opcional) |
-| Binance | Precios por ticker y velas (`/api/v3/klines`, hasta 1000 por llamada) | Público, sin clave. `data-api.binance.vision` es el dominio oficial solo de datos de mercado | Documentado (el contenedor de pruebas no llega a Binance) | Respaldo de precios y del historial largo |
+| Binance | Precios por ticker y velas (`/api/v3/klines`, hasta 1000 por llamada) | Público, sin clave. `data-api.binance.vision` es el dominio oficial solo de datos de mercado | Verificado en vivo (20/12/2026) | Respaldo de precios y del historial largo |
 | alternative.me | Miedo y codicia | Público, atribución | Verificado (integrado) | Widget |
 
 #### Historial largo (fase 5, 19/12/2026)
@@ -161,9 +161,12 @@ la del mercado: queda debajo de las ~5 por minuto de la API sin clave. El top 10
 (200 llamadas) y el relleno semanal suma ~800 llamadas por mes. Si CoinGecko responde 429, descansa 5
 minutos y esa moneda sale de Binance (4 llamadas: 365 velas diarias y 2160 horarias en tres tandas).
 
-- **Verificado** (pruebas con respuestas de la forma documentada; el contenedor no llega a CoinGecko ni a
-  Binance): compactación en SQLite y Postgres 16, cola de carga, respaldo a Binance tras un 429, descarte de
-  un par con otro precio, ficha a 1440 y 375 px con datos sembrados.
+- **Verificado en vivo (20/12/2026):** `market_chart` sin clave devolvió 366 puntos diarios (00:00 UTC) con
+  `days=365&interval=daily` y 2161 horarios con `days=90`; `data-api.binance.vision/api/v3/klines` responde
+  sin clave. El worker cargó bitcoin y ethereum desde CoinGecko (2412 puntos cada uno). Con pausas de 15 s
+  (más rápido que los 40 s por defecto) CoinGecko respondió 429 a la tercera moneda: el límite sin clave es
+  real y la pausa por defecto hace falta. Tether no tiene par en Binance (`USDTUSDT`) y queda solo con el
+  historial propio. Además: compactación en SQLite y Postgres 16, cola, respaldo y ficha a 1440 y 375 px.
 - **Documentado:** granularidad automática de `market_chart` (1 día: 5 min; 2 a 90 días: por hora; más de
   90: diaria a las 00:00 UTC); el plan Demo limita el histórico al último año; la API sin clave da ~5
   llamadas/min por IP; Demo, 10.000 llamadas/mes. `data-api.binance.vision` sirve `/api/v3/klines` y

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -216,5 +217,28 @@ func TestBackfillRechazaOtroParConElMismoTicker(t *testing.T) {
 	}
 	if !strings.Contains(syncer.Status().History.LastError, "no coincide") {
 		t.Fatalf("error = %q", syncer.Status().History.LastError)
+	}
+}
+
+func TestParsersConRespuestasReales(t *testing.T) {
+	body, err := os.ReadFile("testdata/live_coingecko_market_chart_365_2026-12-20.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	points, err := ParseCoinGeckoChart(body)
+	if err != nil || len(points) != 366 {
+		t.Fatalf("CoinGecko: %d puntos, %v", len(points), err)
+	}
+	// Con interval=daily los puntos caen a las 00:00 UTC, salvo el último (el precio actual).
+	if points[0].At.Hour() != 0 || points[0].At.Minute() != 0 {
+		t.Fatalf("primer punto a las %v", points[0].At)
+	}
+	body, err = os.ReadFile("testdata/live_binance_klines_1d_2026-12-20.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	klines, err := ParseBinanceKlines(body)
+	if err != nil || len(klines) < 2 || klines[0].At.Hour() != 0 || klines[0].Price != 45741.63 {
+		t.Fatalf("Binance: %+v, %v", klines, err)
 	}
 }
