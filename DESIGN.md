@@ -177,8 +177,9 @@ sus estilos propios en su `.scss` (como `pages/asset/asset.scss`).
   una venta») → «Operaciones» (`.tag` «Compra» o `.tag-neutral` «Venta», fecha, cantidad y precio, total y
   borrar con confirmación en línea, sin diálogos). Al costado (360 px): «Distribución» con una barra por
   activo en `--color-accent` sobre `surface-muted` (sin colores por marca) y el formulario (Compra/Venta en
-  pestañas, buscador de activo con sugerencias, cantidad, precio por unidad en USD con «Usar el precio
-  actual», fecha y hora, nota, total en USD y ₲, un único `.btn-primary`). En celular la tabla deja activo,
+  pestañas, buscador de activo con sugerencias, moneda del precio (Dólares/Guaraníes en pestañas;
+  al cambiar, lo escrito se convierte con el dólar del BCP de hoy), cantidad, precio por unidad con «Usar el
+  precio actual», fecha y hora, nota, total en USD y ₲, un único `.btn-primary`). En celular la tabla deja activo,
   tenencia y resultado. Los números que escribe la persona aceptan `0,5`, `1.445,17` y `0.5`
   (`parseDecimal`). Vacío: «Todavía no cargaste operaciones» con el formulario a mano.
 - **Rutas y navegación entre páginas:** los enlaces de la cabecera y la navegación inferior apuntan a

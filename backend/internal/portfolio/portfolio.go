@@ -4,9 +4,10 @@
 //
 // Método de costo: promedio ponderado. Cada compra suma cantidad y costo; cada
 // venta saca cantidad al costo promedio del momento y deja el resultado
-// realizado (precio de venta − costo promedio). En guaraníes, cada compra se
-// valúa con el dólar del BCP del día en que se hizo, así el resultado en ₲
-// incluye también la variación del dólar.
+// realizado (precio de venta − costo promedio). Cada operación se carga en
+// dólares o en guaraníes y se convierte a la otra moneda con el dólar del BCP
+// del día en que se hizo, así el resultado en ₲ incluye también la variación
+// del dólar.
 package portfolio
 
 import (
@@ -119,12 +120,25 @@ type position struct {
 	qty, costUSD, costPYG    float64
 	realizedUSD, realizedPYG float64
 	lastPrice                float64
-	bought, boughtUSD        float64
+}
+
+// Prices devuelve el precio por unidad de una operación en dólares y en
+// guaraníes. Una operación en ₲ se pasa a dólares con el dólar del BCP de su
+// fecha (rate); una en dólares, a guaraníes con esa misma tasa. Sin tasa, el
+// lado convertido queda en 0.
+func Prices(tx storage.PortfolioTx, rate float64) (usd, pyg float64) {
+	if tx.Currency == storage.CurrencyPYG {
+		if rate > 0 {
+			return tx.Price / rate, tx.Price
+		}
+		return 0, tx.Price
+	}
+	return tx.Price, tx.Price * rate
 }
 
 func (p *position) apply(tx storage.PortfolioTx, rate float64) {
-	p.lastPrice = tx.Price
-	amount := tx.Quantity * tx.Price
+	priceUSD, pricePYG := Prices(tx, rate)
+	p.lastPrice = priceUSD
 	if tx.Side == storage.SideSell {
 		if p.qty <= 0 {
 			return
@@ -132,8 +146,8 @@ func (p *position) apply(tx storage.PortfolioTx, rate float64) {
 		qty := math.Min(tx.Quantity, p.qty)
 		share := qty / p.qty
 		outUSD, outPYG := p.costUSD*share, p.costPYG*share
-		p.realizedUSD += qty*tx.Price - outUSD
-		p.realizedPYG += qty*tx.Price*rate - outPYG
+		p.realizedUSD += qty*priceUSD - outUSD
+		p.realizedPYG += qty*pricePYG - outPYG
 		p.costUSD -= outUSD
 		p.costPYG -= outPYG
 		p.qty -= qty
@@ -143,10 +157,8 @@ func (p *position) apply(tx storage.PortfolioTx, rate float64) {
 		return
 	}
 	p.qty += tx.Quantity
-	p.costUSD += amount
-	p.costPYG += amount * rate
-	p.bought += tx.Quantity
-	p.boughtUSD += amount
+	p.costUSD += tx.Quantity * priceUSD
+	p.costPYG += tx.Quantity * pricePYG
 }
 
 // Holding es una tenencia abierta valuada al precio actual.
@@ -197,8 +209,8 @@ type Summary struct {
 	Totals   Totals    `json:"totals"`
 	// HasPYG es false mientras no haya ninguna tasa del BCP cargada.
 	HasPYG bool `json:"has_pyg"`
-	// PYGApprox avisa que alguna compra es anterior al histórico del BCP
-	// guardado y su costo en ₲ se calculó con la primera tasa disponible.
+	// PYGApprox avisa que alguna operación es anterior al histórico del BCP
+	// guardado y se convirtió con la primera tasa disponible.
 	PYGApprox bool `json:"pyg_approx"`
 }
 
@@ -222,7 +234,7 @@ func Summarize(txs []storage.PortfolioTx, assets map[string]storage.Asset, rates
 			positions[tx.AssetID] = p
 			order = append(order, tx.AssetID)
 		}
-		if tx.Side == storage.SideBuy && rates.Approximate(tx.ExecutedAt) {
+		if rates.Approximate(tx.ExecutedAt) {
 			summary.PYGApprox = true
 		}
 		p.apply(tx, rates.At(tx.ExecutedAt))

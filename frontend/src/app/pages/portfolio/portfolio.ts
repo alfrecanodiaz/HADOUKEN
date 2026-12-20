@@ -11,6 +11,7 @@ import { Trend } from '../../ui/trend';
 import {
   changePercent,
   formatChartDay,
+  formatCount,
   formatDateTime,
   formatDayMonth,
   formatGuarani,
@@ -27,7 +28,7 @@ import {
   toLocalInput,
   trendClass,
 } from '../../format';
-import { Asset, Holding, Portfolio, PortfolioPoint, PortfolioTx, TxSide } from '../../models';
+import { Asset, Holding, Portfolio, PortfolioPoint, PortfolioTx, TxCurrency, TxSide } from '../../models';
 
 /** Moneda en la que se muestran los montos de la cartera. */
 export type PortfolioCurrency = 'USD' | 'PYG';
@@ -75,6 +76,8 @@ export class PortfolioPage implements OnInit, OnDestroy {
   searching = false;
   quantity = '';
   price = '';
+  /** Moneda en la que se escribe el precio por unidad. */
+  priceCurrency: TxCurrency = 'USD';
   executedAt = toLocalInput(new Date());
   note = '';
   saving = false;
@@ -322,7 +325,7 @@ export class PortfolioPage implements OnInit, OnDestroy {
     }
     const today = `dólar oficial BCP ${formatDayMonth(data.rate_date)}: ${formatGuarani(data.usd_pyg)}`;
     return this.pyg
-      ? `Valor actual con el ${today}. El costo en guaraníes usa el dólar del BCP del día de cada compra${data.pyg_approx ? ' (las compras anteriores a nuestro histórico, con la tasa más vieja guardada)' : ''}.`
+      ? `Valor actual con el ${today}. Las operaciones cargadas en dólares se pasan a guaraníes con el dólar del BCP de su fecha${data.pyg_approx ? ' (las anteriores a nuestro histórico, con la tasa más vieja guardada)' : ''}.`
       : `Equivale a ${formatGuarani(data.totals.value_pyg)} con el ${today}.`;
   }
 
@@ -373,8 +376,33 @@ export class PortfolioPage implements OnInit, OnDestroy {
     this.suggestions = [];
     this.searching = false;
     if (!this.price || !Number.isFinite(parseDecimal(this.price))) {
-      this.price = formatNumber(asset.price, 8);
+      this.price = this.priceText(asset.price);
     }
+  }
+
+  /** Precio en dólares escrito en la moneda elegida para el formulario. */
+  private priceText(usd: number): string {
+    const rate = this.data?.usd_pyg ?? 0;
+    if (this.priceCurrency === 'PYG' && rate) {
+      return formatCount(Math.round(usd * rate));
+    }
+    return formatNumber(usd, 8);
+  }
+
+  /** Cambia la moneda del precio y convierte lo escrito con el dólar del BCP de hoy. */
+  setPriceCurrency(currency: TxCurrency): void {
+    const rate = this.data?.usd_pyg ?? 0;
+    if (currency === this.priceCurrency || (currency === 'PYG' && !rate)) {
+      return;
+    }
+    const value = parseDecimal(this.price) * (currency === 'PYG' ? rate : 1);
+    this.priceCurrency = currency;
+    if (Number.isFinite(value)) {
+      // A dólares se dejan 6 cifras significativas: alcanza y no arrastra el redondeo del guaraní.
+      this.price = currency === 'PYG' ? formatCount(Math.round(value)) : formatNumber(Number((value / rate).toPrecision(6)), 8);
+    }
+    this.formError = '';
+    this.render();
   }
 
   /** Atajo desde una tenencia: prepara una venta de ese activo. */
@@ -383,7 +411,7 @@ export class PortfolioPage implements OnInit, OnDestroy {
     this.selected = { id: h.asset_id, symbol: h.symbol, name: h.name, image: h.image, price: h.price } as Asset;
     this.assetQuery = h.name;
     this.quantity = formatQuantity(h.quantity);
-    this.price = formatNumber(h.price, 8);
+    this.price = this.priceText(h.price);
     this.executedAt = toLocalInput(new Date());
     this.formError = '';
     this.formNotice = '';
@@ -392,7 +420,7 @@ export class PortfolioPage implements OnInit, OnDestroy {
 
   useCurrentPrice(): void {
     if (this.selected) {
-      this.price = formatNumber(this.selected.price, 8);
+      this.price = this.priceText(this.selected.price);
     }
   }
 
@@ -413,9 +441,17 @@ export class PortfolioPage implements OnInit, OnDestroy {
     if (!Number.isFinite(qty) || !Number.isFinite(price)) {
       return '';
     }
-    const usd = qty * price;
+    const total = qty * price;
     const rate = this.data?.usd_pyg ?? 0;
-    return rate ? `${formatMoney(usd, 'USD')} ≈ ${formatGuarani(Math.round(usd * rate))}` : formatMoney(usd, 'USD');
+    if (this.priceCurrency === 'PYG') {
+      return rate ? `${formatGuarani(Math.round(total))} ≈ ${formatMoney(total / rate, 'USD')}` : formatGuarani(Math.round(total));
+    }
+    return rate ? `${formatMoney(total, 'USD')} ≈ ${formatGuarani(Math.round(total * rate))}` : formatMoney(total, 'USD');
+  }
+
+  /** Precio o total de una operación en su moneda. */
+  txMoney(value: number, currency: TxCurrency): string {
+    return currency === 'PYG' ? formatGuarani(Math.round(value)) : formatPrice(value);
   }
 
   /** Tenencia actual del activo elegido (para ventas). */
@@ -445,7 +481,15 @@ export class PortfolioPage implements OnInit, OnDestroy {
     const side = this.side;
     this.saving = true;
     this.market
-      .addPortfolioTx({ asset_id: asset.id, side, quantity: qty, price, executed_at: at.toISOString(), note: this.note.trim() })
+      .addPortfolioTx({
+        asset_id: asset.id,
+        side,
+        quantity: qty,
+        price,
+        currency: this.priceCurrency,
+        executed_at: at.toISOString(),
+        note: this.note.trim(),
+      })
       .subscribe({
         next: () => {
           this.saving = false;

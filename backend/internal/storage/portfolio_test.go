@@ -23,7 +23,7 @@ func TestPortfolioTxCRUD(t *testing.T) {
 	if err != nil || first.ID == 0 || first.Currency != "USD" {
 		t.Fatalf("AddPortfolioTx() = %+v, %v", first, err)
 	}
-	if _, err := store.AddPortfolioTx(ctx, user, PortfolioTx{AssetID: "ethereum", Side: SideBuy, Quantity: 1, Price: 2800, ExecutedAt: at.Add(-time.Hour)}); err != nil {
+	if _, err := store.AddPortfolioTx(ctx, user, PortfolioTx{AssetID: "ethereum", Side: SideBuy, Quantity: 1, Price: 20_000_000, Currency: CurrencyPYG, ExecutedAt: at.Add(-time.Hour)}); err != nil {
 		t.Fatalf("AddPortfolioTx(eth) error = %v", err)
 	}
 	if _, err := store.AddPortfolioTx(ctx, user, PortfolioTx{AssetID: "no-existe", Side: SideBuy, Quantity: 1, Price: 1, ExecutedAt: at}); !errors.Is(err, ErrNotFound) {
@@ -36,7 +36,7 @@ func TestPortfolioTxCRUD(t *testing.T) {
 	if err != nil || len(txs) != 2 {
 		t.Fatalf("PortfolioTxs() = %+v, %v", txs, err)
 	}
-	if txs[0].AssetID != "ethereum" || txs[1].AssetID != "bitcoin" {
+	if txs[0].AssetID != "ethereum" || txs[0].Currency != CurrencyPYG || txs[0].Price != 20_000_000 || txs[1].AssetID != "bitcoin" {
 		t.Fatalf("orden cronológico incorrecto: %+v", txs)
 	}
 	got := txs[1]

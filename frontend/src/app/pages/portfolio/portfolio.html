@@ -147,9 +147,9 @@
                 <app-coin [image]="tx.image" [symbol]="tx.symbol || tx.name" />
                 <div class="pf-tx-main">
                   <p><span class="tag" [class.tag-neutral]="tx.side === 'sell'">{{ tx.side === 'buy' ? 'Compra' : 'Venta' }}</span> <b>{{ tx.name }}</b></p>
-                  <p class="caption num">{{ formatDateTime(tx.executed_at) }} · {{ formatQuantity(tx.quantity) }} {{ tx.symbol }} a {{ formatPrice(tx.price) }}@if (tx.note) { · {{ tx.note }} }</p>
+                  <p class="caption num">{{ formatDateTime(tx.executed_at) }} · {{ formatQuantity(tx.quantity) }} {{ tx.symbol }} a {{ txMoney(tx.price, tx.currency) }}@if (tx.note) { · {{ tx.note }} }</p>
                 </div>
-                <span class="num pf-tx-total">{{ formatPrice(tx.total) }}</span>
+                <span class="num pf-tx-total">{{ txMoney(tx.total, tx.currency) }}</span>
                 @if (confirmDelete === tx.id) {
                   <span class="pf-confirm">
                     <button type="button" class="btn btn-dark pf-btn-sm" (click)="remove(tx)">Borrar</button>
@@ -219,6 +219,14 @@
             }
           </div>
 
+          <div class="field">
+            <span id="pf-cur-label">Moneda del precio</span>
+            <div class="tabs pf-side-tabs" role="tablist" aria-labelledby="pf-cur-label">
+              <button type="button" role="tab" class="tab" [class.is-active]="priceCurrency === 'USD'" [attr.aria-selected]="priceCurrency === 'USD'" (click)="setPriceCurrency('USD')">Dólares</button>
+              <button type="button" role="tab" class="tab" [class.is-active]="priceCurrency === 'PYG'" [attr.aria-selected]="priceCurrency === 'PYG'" [disabled]="!data?.has_pyg" (click)="setPriceCurrency('PYG')">Guaraníes</button>
+            </div>
+          </div>
+
           <div class="pf-pair">
             <label class="field">
               Cantidad
@@ -229,13 +237,13 @@
             <label class="field">
               Precio por unidad
               <span class="field-control">
-                <span class="unit" aria-hidden="true">$</span>
-                <input class="num" name="price" inputmode="decimal" autocomplete="off" [(ngModel)]="price" placeholder="0,00" />
+                <span class="unit" aria-hidden="true">{{ priceCurrency === 'PYG' ? '₲' : '$' }}</span>
+                <input class="num" name="price" inputmode="decimal" autocomplete="off" [(ngModel)]="price" [placeholder]="priceCurrency === 'PYG' ? '7.300' : '0,00'" />
               </span>
             </label>
           </div>
           @if (selected) {
-            <button type="button" class="pf-link caption" (click)="useCurrentPrice()">Usar el precio actual ({{ formatPrice(selected.price) }})</button>
+            <button type="button" class="pf-link caption" (click)="useCurrentPrice()">Usar el precio actual ({{ txMoney(priceCurrency === 'PYG' ? selected.price * (data?.usd_pyg ?? 0) : selected.price, priceCurrency) }})</button>
           }
 
           <label class="field">
@@ -264,7 +272,7 @@
           <button type="submit" class="btn btn-primary" [disabled]="saving">
             {{ saving ? 'Guardando…' : side === 'buy' ? 'Guardar compra' : 'Guardar venta' }}
           </button>
-          <p class="caption">Precio en dólares por unidad. Se guarda solo en tu cuenta.</p>
+          <p class="caption">{{ priceCurrency === 'PYG' ? 'Precio en guaraníes por unidad; se pasa a dólares con el dólar del BCP de esa fecha.' : 'Precio en dólares por unidad.' }} Se guarda solo en tu cuenta.</p>
         </form>
       </article>
     </aside>

@@ -181,14 +181,17 @@ export interface ExchangeBoard {
 /** Lado de una operación de la cartera. */
 export type TxSide = 'buy' | 'sell';
 
-/** Operación de la cartera (precio por unidad en USD). */
+/** Moneda del precio de una operación. */
+export type TxCurrency = 'USD' | 'PYG';
+
+/** Operación de la cartera (precio por unidad en `currency`). */
 export interface PortfolioTx {
   id: number;
   asset_id: string;
   side: TxSide;
   quantity: number;
   price: number;
-  currency: string;
+  currency: TxCurrency;
   executed_at: string;
   note: string;
   symbol: string;
@@ -271,6 +274,7 @@ export interface NewPortfolioTx {
   side: TxSide;
   quantity: number;
   price: number;
+  currency: TxCurrency;
   executed_at: string;
   note: string;
 }

@@ -54,9 +54,10 @@ componentes base, formato de números y checklist para cada PR de UI. Es obligat
   funcionando y es la única que ve el registro de eventos. Todavía no hay verificación de correo ni
   recuperación de contraseña (requieren un proveedor de correo).
 - **Cartera** (`/cartera`): cada cuenta registra compras y ventas (`portfolio_tx`, precio por unidad en
-  dólares) y ve tenencias, costo promedio ponderado, resultado no realizado y realizado, en dólares o en
-  guaraníes. En ₲ cada compra se valúa con el dólar del BCP del día en que se hizo (antes del histórico
-  guardado, con la tasa más vieja, y se avisa), así el resultado incluye la variación del dólar. No se puede
+  dólares o en guaraníes) y ve tenencias, costo promedio ponderado, resultado no realizado y realizado, en
+  dólares o en guaraníes. Cada operación se pasa a la otra moneda con el dólar del BCP del día en que se hizo
+  (antes del histórico guardado, con la tasa más vieja, y se avisa), así el resultado en ₲ incluye la
+  variación del dólar. Cargar en guaraníes pide que haya al menos una tasa del BCP guardada. No se puede
   vender más de lo que se tenía en esa fecha ni borrar una compra que deje una venta posterior sin respaldo.
   El gráfico del valor (7 d, 30 d, 90 d, 1 año o todo) se arma con `price_history` y el dólar del BCP de
   cada momento; si una moneda todavía no tiene historial, usa el precio de la última operación. Máximo
@@ -82,7 +83,7 @@ componentes base, formato de números y checklist para cada PR de UI. Es obligat
 | `GET /api/v1/exchanges?currency=USD` | sesión | pizarra de casas (USD, BRL, ARS, EUR, USDT): compra, venta, hora, fuente, `stale`, mejor compra y mejor venta, referencias BCP y DNIT |
 | `GET /api/v1/portfolio` | sesión | cartera: tenencias, totales en USD y ₲, operaciones (de la más nueva a la más vieja), dólar BCP de hoy |
 | `GET /api/v1/portfolio/history?days=30` | sesión | valor y costo de la cartera en el tiempo (`days` 7, 30, 90, 365 o 0 = todo), en USD y ₲ |
-| `POST /api/v1/portfolio/transactions` | sesión | agrega una compra o venta: `asset_id`, `side` (`buy`/`sell`), `quantity`, `price` (USD), `executed_at` (RFC 3339), `note`; 409 si vende más de lo que tenía |
+| `POST /api/v1/portfolio/transactions` | sesión | agrega una compra o venta: `asset_id`, `side` (`buy`/`sell`), `quantity`, `price`, `currency` (`USD` por defecto o `PYG`), `executed_at` (RFC 3339), `note`; 409 si vende más de lo que tenía |
 | `DELETE /api/v1/portfolio/transactions/{id}` | sesión | borra una operación propia; 409 si deja una venta sin respaldo |
 | `GET /api/v1/events` | solo admin | registro del sistema |
 

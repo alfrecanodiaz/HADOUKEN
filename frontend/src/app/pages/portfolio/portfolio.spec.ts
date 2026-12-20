@@ -106,9 +106,25 @@ describe('PortfolioPage', () => {
     expect(req.request.body.quantity).toBe(0.25);
     expect(req.request.body.price).toBe(97000);
     expect(req.request.body.side).toBe('buy');
+    expect(req.request.body.currency).toBe('USD');
     req.flush({ id: 2 });
     http.expectOne('/api/v1/portfolio').flush(portfolio);
     http.expectOne((r) => r.url.endsWith('/portfolio/history')).flush({ days: 30, items: [] });
     expect(page.formNotice).toBe('Compra de 0,25 BTC guardada.');
+
+    // Compra en guaraníes: el precio actual se propone en ₲ con el dólar del BCP.
+    page.pick({ id: 'tether', symbol: 'USDT', name: 'Tether', image: '', price: 1 } as never);
+    page.setPriceCurrency('PYG');
+    expect(page.price).toBe('7.300');
+    page.price = '7.250';
+    page.quantity = '500';
+    expect(page.formTotal.replaceAll('\u00a0', ' ')).toBe('₲ 3.625.000 ≈ $496,58');
+    page.save();
+    const pyg = http.expectOne((r) => r.method === 'POST' && r.url === '/api/v1/portfolio/transactions');
+    expect(pyg.request.body.currency).toBe('PYG');
+    expect(pyg.request.body.price).toBe(7250);
+    // Volver a dólares convierte lo escrito.
+    page.setPriceCurrency('USD');
+    expect(page.price).toBe('0,993151');
   });
 });

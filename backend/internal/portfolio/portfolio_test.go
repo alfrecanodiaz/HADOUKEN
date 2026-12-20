@@ -201,3 +201,27 @@ func TestStepAndStart(t *testing.T) {
 		t.Error("Start() no elige el inicio correcto")
 	}
 }
+
+func TestSummarizeGuaraniPrices(t *testing.T) {
+	// Compra de 500 USDT a ₲ 7.150 el día 5 (dólar BCP 7.100) y venta de 100 a ₲ 7.300 el día 12 (7.200).
+	buy := tx(1, "tether", storage.SideBuy, 500, 7150, day(5))
+	buy.Currency = storage.CurrencyPYG
+	sell := tx(2, "tether", storage.SideSell, 100, 7300, day(12))
+	sell.Currency = storage.CurrencyPYG
+	assets := map[string]storage.Asset{"tether": {ID: "tether", Symbol: "USDT", Name: "Tether", Price: 1}}
+	s := Summarize([]storage.PortfolioTx{buy, sell}, assets, testRates(), 7300)
+	h := s.Holdings[0]
+	if !near(h.Quantity, 400) || !near(h.CostPYG, 400*7150) || !near(h.CostUSD, 400*7150/7100.0) {
+		t.Fatalf("tenencia = %+v", h)
+	}
+	// Valor de hoy: 400 USDT × $1 × ₲ 7.300.
+	if !near(h.ValuePYG, 400*7300) || !near(h.PnLPYG, 400*(7300-7150)) {
+		t.Fatalf("guaraníes = %+v", h)
+	}
+	if !near(s.Totals.RealizedPYG, 100*(7300-7150)) || !near(s.Totals.RealizedUSD, 100*(7300/7200.0-7150/7100.0)) {
+		t.Fatalf("realizado = %+v", s.Totals)
+	}
+	if usd, pyg := Prices(buy, 0); usd != 0 || pyg != 7150 {
+		t.Fatalf("Prices() sin tasa = %v, %v", usd, pyg)
+	}
+}

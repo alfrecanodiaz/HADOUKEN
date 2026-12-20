@@ -14,6 +14,12 @@ const (
 	SideSell = "sell"
 )
 
+// Monedas del precio de una operación.
+const (
+	CurrencyUSD = "USD"
+	CurrencyPYG = "PYG"
+)
+
 // MaxPortfolioTx es el máximo de operaciones por usuario: alcanza de sobra para
 // una cartera personal y evita que una cuenta llene la base.
 const MaxPortfolioTx = 2000
@@ -22,7 +28,7 @@ const MaxPortfolioTx = 2000
 var ErrTooManyTx = errors.New("demasiadas operaciones")
 
 // PortfolioTx es una compra o venta registrada por el usuario. El precio va en
-// la moneda indicada (por ahora siempre USD) por unidad del activo.
+// la moneda indicada (USD o PYG) por unidad del activo.
 type PortfolioTx struct {
 	ID         int64     `json:"id"`
 	AssetID    string    `json:"asset_id"`
@@ -54,7 +60,7 @@ func (s *Store) AddPortfolioTx(ctx context.Context, userKey string, tx Portfolio
 		return PortfolioTx{}, ErrTooManyTx
 	}
 	if tx.Currency == "" {
-		tx.Currency = "USD"
+		tx.Currency = CurrencyUSD
 	}
 	tx.ExecutedAt = tx.ExecutedAt.UTC().Truncate(time.Microsecond)
 	tx.CreatedAt = time.Now().UTC().Truncate(time.Microsecond)

@@ -108,7 +108,7 @@ los 30 s si la primera se cae o pierde la conexión, y una sesión iniciada en u
 | `fx_rates` | proveedor (`BCP`, `ECB`), base, moneda, tasa, fecha | completa (diaria) |
 | `exchange_quotes` | casa, sucursal, moneda, compra, venta, hora del dato, fuente (`dolarpy`, `volpe`) | 1 año |
 | `indicators` | miedo y codicia, dominancia, por fecha | completa |
-| `portfolio_tx` | usuario, activo, compra/venta, cantidad, precio (USD por unidad), fecha, nota. En uso desde la fase 7 | — |
+| `portfolio_tx` | usuario, activo, compra/venta, cantidad, precio por unidad, moneda del precio (`USD` o `PYG`), fecha, nota. En uso desde la fase 7 | — |
 | `events` | registro del sistema | 30 días |
 
 ## 4. Dependencias por funcionalidad

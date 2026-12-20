@@ -18,7 +18,8 @@ import (
 // Límites de una operación de la cartera.
 const (
 	maxTxQuantity = 1e15
-	maxTxPrice    = 1e12
+	maxTxPrice    = 1e12 // en dólares; en guaraníes se multiplica por maxPYGPerUSD
+	maxPYGPerUSD  = 1e5
 	maxTxNote     = 140
 )
 
@@ -181,6 +182,7 @@ func (a *API) addPortfolioTx(w http.ResponseWriter, r *http.Request) {
 		Side       string  `json:"side"`
 		Quantity   float64 `json:"quantity"`
 		Price      float64 `json:"price"`
+		Currency   string  `json:"currency"`
 		ExecutedAt string  `json:"executed_at"`
 		Note       string  `json:"note"`
 	}
@@ -188,7 +190,7 @@ func (a *API) addPortfolioTx(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "Solicitud inválida")
 		return
 	}
-	tx, message := validTx(body.AssetID, body.Side, body.Quantity, body.Price, body.ExecutedAt, body.Note, time.Now())
+	tx, message := validTx(body.AssetID, body.Side, body.Quantity, body.Price, body.Currency, body.ExecutedAt, body.Note, time.Now())
 	if message != "" {
 		writeError(w, http.StatusBadRequest, message)
 		return
@@ -196,6 +198,18 @@ func (a *API) addPortfolioTx(w http.ResponseWriter, r *http.Request) {
 	user, _ := a.auth.User(r)
 	ctx, cancel := contextWithTimeout(r)
 	defer cancel()
+	if tx.Currency == storage.CurrencyPYG {
+		// Para pasar el precio a dólares hace falta al menos una tasa del BCP.
+		rates, _, _, err := a.bcpRates(ctx, tx.ExecutedAt)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "No se pudo leer el dólar del BCP")
+			return
+		}
+		if rates.Empty() {
+			writeError(w, http.StatusConflict, "Todavía no tenemos el dólar del BCP para convertir guaraníes; cargá el precio en dólares")
+			return
+		}
+	}
 	if tx.Side == storage.SideSell {
 		txs, err := a.store.PortfolioTxs(ctx, user)
 		if err != nil {
@@ -223,17 +237,27 @@ func (a *API) addPortfolioTx(w http.ResponseWriter, r *http.Request) {
 }
 
 // validTx revisa los datos de una operación y devuelve el motivo si no sirven.
-func validTx(assetID, side string, quantity, price float64, executedAt, note string, now time.Time) (storage.PortfolioTx, string) {
+func validTx(assetID, side string, quantity, price float64, currency, executedAt, note string, now time.Time) (storage.PortfolioTx, string) {
 	assetID = strings.TrimSpace(assetID)
 	note = strings.TrimSpace(note)
+	currency = strings.ToUpper(strings.TrimSpace(currency))
+	if currency == "" {
+		currency = storage.CurrencyUSD
+	}
+	maxPrice := float64(maxTxPrice)
+	if currency == storage.CurrencyPYG {
+		maxPrice *= maxPYGPerUSD
+	}
 	switch {
+	case currency != storage.CurrencyUSD && currency != storage.CurrencyPYG:
+		return storage.PortfolioTx{}, "Elegí dólares o guaraníes para el precio"
 	case assetID == "" || len(assetID) > 120:
 		return storage.PortfolioTx{}, "Elegí un activo"
 	case side != storage.SideBuy && side != storage.SideSell:
 		return storage.PortfolioTx{}, "Elegí compra o venta"
 	case math.IsNaN(quantity) || quantity <= 0 || quantity > maxTxQuantity:
 		return storage.PortfolioTx{}, "Revisá la cantidad: tiene que ser mayor que cero"
-	case math.IsNaN(price) || price < 0 || price > maxTxPrice:
+	case math.IsNaN(price) || price < 0 || price > maxPrice:
 		return storage.PortfolioTx{}, "Revisá el precio por unidad"
 	case utf8.RuneCountInString(note) > maxTxNote:
 		return storage.PortfolioTx{}, "La nota puede tener hasta 140 caracteres"
@@ -249,7 +273,7 @@ func validTx(assetID, side string, quantity, price float64, executedAt, note str
 		return storage.PortfolioTx{}, "La fecha es anterior a la primera criptomoneda"
 	}
 	return storage.PortfolioTx{AssetID: assetID, Side: side, Quantity: quantity, Price: price,
-		Currency: "USD", ExecutedAt: at.UTC(), Note: note}, ""
+		Currency: currency, ExecutedAt: at.UTC(), Note: note}, ""
 }
 
 func (a *API) deletePortfolioTx(w http.ResponseWriter, r *http.Request) {

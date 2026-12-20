@@ -117,9 +117,16 @@ func TestThinByTimeRepartePorTiempo(t *testing.T) {
 
 func TestValidTx(t *testing.T) {
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
-	ok, msg := validTx(" bitcoin ", "buy", 0.5, 90000, "2026-12-19T10:00:00-03:00", " nota ", now)
-	if msg != "" || ok.AssetID != "bitcoin" || ok.Note != "nota" || !ok.ExecutedAt.Equal(time.Date(2026, 12, 19, 13, 0, 0, 0, time.UTC)) {
+	ok, msg := validTx(" bitcoin ", "buy", 0.5, 90000, "", "2026-12-19T10:00:00-03:00", " nota ", now)
+	if msg != "" || ok.Currency != "USD" || ok.AssetID != "bitcoin" || ok.Note != "nota" || !ok.ExecutedAt.Equal(time.Date(2026, 12, 19, 13, 0, 0, 0, time.UTC)) {
 		t.Fatalf("validTx() = %+v, %q", ok, msg)
+	}
+	pyg, msg := validTx("tether", "buy", 500, 7300, "pyg", "2026-12-19T10:00:00Z", "", now)
+	if msg != "" || pyg.Currency != "PYG" || pyg.Price != 7300 {
+		t.Fatalf("validTx(PYG) = %+v, %q", pyg, msg)
+	}
+	if _, msg := validTx("tether", "buy", 1, 1, "EUR", "2026-12-19T10:00:00Z", "", now); msg == "" {
+		t.Error("validTx() aceptó una moneda que no es USD ni PYG")
 	}
 	cases := []struct {
 		asset, side string
@@ -136,7 +143,7 @@ func TestValidTx(t *testing.T) {
 		{"bitcoin", "buy", 1, 1, "2026-12-19T10:00:00Z", strings.Repeat("ñ", 141)},
 	}
 	for i, c := range cases {
-		if _, msg := validTx(c.asset, c.side, c.qty, c.price, c.at, c.note, now); msg == "" {
+		if _, msg := validTx(c.asset, c.side, c.qty, c.price, "USD", c.at, c.note, now); msg == "" {
 			t.Errorf("caso %d: validTx() aceptó datos inválidos", i)
 		}
 	}
